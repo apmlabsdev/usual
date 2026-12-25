@@ -1,0 +1,5 @@
+match = ["Zoom.exe"]
+name = "Zoom"
+maker = "Zoom"
+what = "Video meetings."
+busy = "During meetings, more so with a virtual background."

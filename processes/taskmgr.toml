@@ -1,0 +1,5 @@
+match = ["Taskmgr.exe"]
+name = "Task Manager"
+maker = "Microsoft"
+what = "Shows and closes running programs."
+busy = "A little, all the time while it is open."

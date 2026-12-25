@@ -1,0 +1,5 @@
+match = ["Obsidian.exe"]
+name = "Obsidian"
+maker = "Obsidian"
+what = "Notes kept as files on this PC."
+busy = "While it indexes a large vault."

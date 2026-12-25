@@ -1,0 +1,5 @@
+match = ["ffmpeg.exe"]
+name = "FFmpeg"
+maker = "FFmpeg project"
+what = "Converts video and sound, often started by another app."
+busy = "The whole time it converts."

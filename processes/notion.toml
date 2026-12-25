@@ -1,0 +1,5 @@
+match = ["Notion.exe"]
+name = "Notion"
+maker = "Notion Labs"
+what = "Notes and documents."
+busy = "With large pages."

@@ -1,0 +1,5 @@
+match = ["winlogon.exe"]
+name = "Windows sign-in"
+maker = "Microsoft"
+what = "Handles signing in, signing out and locking."
+busy = "Rarely."

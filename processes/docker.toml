@@ -1,0 +1,5 @@
+match = ["Docker Desktop.exe", "com.docker.backend.exe", "com.docker.build.exe"]
+name = "Docker Desktop"
+maker = "Docker"
+what = "Runs apps in containers."
+busy = "While containers build or run."

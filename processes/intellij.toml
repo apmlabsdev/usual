@@ -1,0 +1,5 @@
+match = ["idea64.exe"]
+name = "IntelliJ IDEA"
+maker = "JetBrains"
+what = "Code editor for Java and other languages."
+busy = "While it indexes a project."

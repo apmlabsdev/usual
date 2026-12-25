@@ -1,0 +1,5 @@
+match = ["Illustrator.exe"]
+name = "Illustrator"
+maker = "Adobe"
+what = "Draws logos and other vector art."
+busy = "With complex drawings."

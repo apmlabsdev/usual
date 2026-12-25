@@ -1,0 +1,5 @@
+match = ["CapCut.exe"]
+name = "CapCut"
+maker = "ByteDance"
+what = "Edits short videos."
+busy = "While it plays or exports."

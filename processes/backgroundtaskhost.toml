@@ -1,0 +1,5 @@
+match = ["backgroundTaskHost.exe"]
+name = "Store app background tasks"
+maker = "Microsoft"
+what = "Lets Store apps do small jobs while they are closed."
+busy = "Rarely."

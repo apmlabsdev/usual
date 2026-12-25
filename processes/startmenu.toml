@@ -1,0 +1,5 @@
+match = ["StartMenuExperienceHost.exe"]
+name = "Start menu"
+maker = "Microsoft"
+what = "Draws the Start menu."
+busy = "Rarely."

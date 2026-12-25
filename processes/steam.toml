@@ -1,0 +1,5 @@
+match = ["steam.exe", "steamwebhelper.exe", "steamservice.exe"]
+name = "Steam"
+maker = "Valve"
+what = "Game store and launcher."
+busy = "While games download, unpack or update."

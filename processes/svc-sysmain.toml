@@ -1,0 +1,5 @@
+match = ["service:SysMain"]
+name = "SysMain (Superfetch)"
+maker = "Microsoft"
+what = "Learns which apps you open and loads them early."
+busy = "After start, mostly on slow disks."

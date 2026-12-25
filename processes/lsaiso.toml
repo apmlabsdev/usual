@@ -1,0 +1,5 @@
+match = ["LsaIso.exe"]
+name = "Credential Guard"
+maker = "Microsoft"
+what = "Keeps sign-in secrets apart from the rest of Windows."
+busy = "Rarely."

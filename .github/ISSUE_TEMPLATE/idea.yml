@@ -1,0 +1,11 @@
+name: Idea
+description: Something Usual should show or explain.
+labels: ["idea"]
+body:
+  - type: textarea
+    id: when
+    attributes: { label: "What were you trying to find out about your PC?" }
+    validations: { required: true }
+  - type: textarea
+    id: idea
+    attributes: { label: "What would have helped?" }

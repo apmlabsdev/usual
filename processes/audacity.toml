@@ -1,0 +1,5 @@
+match = ["Audacity.exe"]
+name = "Audacity"
+maker = "Muse Group"
+what = "Records and edits sound."
+busy = "While it applies effects or exports."

@@ -1,0 +1,5 @@
+match = ["chrome.exe"]
+name = "Google Chrome"
+maker = "Google"
+what = "Web browser. Each tab can be a separate process."
+busy = "With many tabs, video or heavy pages."

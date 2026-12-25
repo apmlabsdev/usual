@@ -1,0 +1,5 @@
+match = ["git.exe"]
+name = "Git"
+maker = "Git project"
+what = "Keeps versions of files, often started by a code editor."
+busy = "For a moment in large projects."

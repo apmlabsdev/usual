@@ -1,0 +1,5 @@
+match = ["ShellExperienceHost.exe"]
+name = "Windows interface"
+maker = "Microsoft"
+what = "Draws the clock, calendar and other small panels."
+busy = "Rarely."

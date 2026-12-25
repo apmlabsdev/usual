@@ -1,0 +1,5 @@
+match = ["SearchHost.exe"]
+name = "Windows Search"
+maker = "Microsoft"
+what = "The search box of the taskbar."
+busy = "While you search."

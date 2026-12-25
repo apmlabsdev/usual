@@ -1,0 +1,5 @@
+match = ["Code.exe"]
+name = "Visual Studio Code"
+maker = "Microsoft"
+what = "Code editor. Extensions run in their own processes."
+busy = "With large projects or many extensions."

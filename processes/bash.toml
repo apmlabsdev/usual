@@ -1,0 +1,5 @@
+match = ["bash.exe"]
+name = "Bash"
+maker = "GNU project"
+what = "Runs commands and scripts, often as part of Git for Windows."
+busy = "Depends on the script."

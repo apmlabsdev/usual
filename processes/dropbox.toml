@@ -1,0 +1,5 @@
+match = ["Dropbox.exe"]
+name = "Dropbox"
+maker = "Dropbox"
+what = "Keeps your files in step with Dropbox."
+busy = "While many or large files sync."

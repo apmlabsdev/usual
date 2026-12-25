@@ -1,0 +1,5 @@
+match = ["conhost.exe"]
+name = "Console window host"
+maker = "Microsoft"
+what = "The window around command-line programs."
+busy = "When a command prints a lot of text."

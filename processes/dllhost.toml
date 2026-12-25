@@ -1,0 +1,5 @@
+match = ["dllhost.exe"]
+name = "COM Surrogate"
+maker = "Microsoft"
+what = "Runs small helpers, such as those that make file previews."
+busy = "When folders with videos or pictures are opened."

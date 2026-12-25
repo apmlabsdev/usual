@@ -1,0 +1,5 @@
+match = ["postgres.exe"]
+name = "PostgreSQL"
+maker = "PostgreSQL project"
+what = "A database, usually for software development."
+busy = "While something asks it for data."

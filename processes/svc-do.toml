@@ -1,0 +1,5 @@
+match = ["service:DoSvc"]
+name = "Update sharing"
+maker = "Microsoft"
+what = "Downloads updates and may share them with other PCs."
+busy = "While updates download."

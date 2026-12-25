@@ -1,0 +1,5 @@
+match = ["service:WSearch"]
+name = "Windows Search service"
+maker = "Microsoft"
+what = "Keeps the search index up to date."
+busy = "After many files were added or changed."

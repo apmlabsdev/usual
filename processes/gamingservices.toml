@@ -1,0 +1,5 @@
+match = ["gamingservices.exe", "gamingservicesnet.exe"]
+name = "Xbox Gaming Services"
+maker = "Microsoft"
+what = "Installs and updates games from the Xbox app."
+busy = "While games install or update."

@@ -1,0 +1,5 @@
+match = ["Figma.exe"]
+name = "Figma"
+maker = "Figma"
+what = "Designs screens and pages."
+busy = "With large files open."

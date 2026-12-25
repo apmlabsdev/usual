@@ -1,0 +1,5 @@
+match = ["svchost.exe"]
+name = "Windows service host"
+maker = "Microsoft"
+what = "A shell in which Windows runs its services."
+busy = "Depends on the service inside."

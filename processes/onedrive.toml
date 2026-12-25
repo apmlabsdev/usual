@@ -1,0 +1,5 @@
+match = ["OneDrive.exe"]
+name = "OneDrive"
+maker = "Microsoft"
+what = "Keeps your files in step with Microsoft's cloud."
+busy = "While many or large files sync."

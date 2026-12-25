@@ -1,0 +1,5 @@
+match = ["Adobe Media Encoder.exe"]
+name = "Media Encoder"
+maker = "Adobe"
+what = "Turns finished projects into video files."
+busy = "While it exports."

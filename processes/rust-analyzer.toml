@@ -1,0 +1,5 @@
+match = ["rust-analyzer.exe"]
+name = "rust-analyzer"
+maker = "Rust project"
+what = "Helps code editors understand Rust."
+busy = "After a project opens. Large projects take several GB."

@@ -1,0 +1,5 @@
+match = ["Registry"]
+name = "Windows registry"
+maker = "Microsoft"
+what = "Holds the settings of Windows and of your apps in memory."
+busy = "Rarely."

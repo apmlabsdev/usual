@@ -1,0 +1,5 @@
+match = ["brave.exe"]
+name = "Brave"
+maker = "Brave Software"
+what = "Web browser. Each tab can be a separate process."
+busy = "With many tabs, video or heavy pages."

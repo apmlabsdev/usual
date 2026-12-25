@@ -1,0 +1,5 @@
+match = ["vmmem", "vmmemWSL"]
+name = "Linux and virtual machines"
+maker = "Microsoft"
+what = "The memory and processor used by WSL, Docker or another virtual machine."
+busy = "While they work. Memory may stay taken until they are shut down."

@@ -1,0 +1,5 @@
+match = ["claude.exe"]
+name = "Claude"
+maker = "Anthropic"
+what = "AI assistant, as a desktop app or in the terminal."
+busy = "While it works on a task."

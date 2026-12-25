@@ -1,0 +1,5 @@
+match = ["System"]
+name = "Windows"
+maker = "Microsoft"
+what = "The core of Windows and its drivers."
+busy = "When a driver or a disk works hard."

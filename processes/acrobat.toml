@@ -1,0 +1,5 @@
+match = ["Acrobat.exe", "AcroRd32.exe"]
+name = "Acrobat"
+maker = "Adobe"
+what = "Reads and edits PDF files."
+busy = "With very large PDF files."

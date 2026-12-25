@@ -1,0 +1,5 @@
+match = ["csrss.exe"]
+name = "Windows session"
+maker = "Microsoft"
+what = "A core part of Windows that every signed-in person needs."
+busy = "Rarely."

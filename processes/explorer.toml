@@ -1,0 +1,5 @@
+match = ["explorer.exe"]
+name = "Windows Explorer"
+maker = "Microsoft"
+what = "The taskbar, the Start button, the desktop and the file windows."
+busy = "When you copy files or open folders with many pictures."

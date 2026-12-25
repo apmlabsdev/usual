@@ -1,0 +1,5 @@
+match = ["wininit.exe"]
+name = "Windows start-up"
+maker = "Microsoft"
+what = "Starts the core parts of Windows."
+busy = "Rarely."

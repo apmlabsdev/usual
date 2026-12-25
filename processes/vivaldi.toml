@@ -1,0 +1,5 @@
+match = ["vivaldi.exe"]
+name = "Vivaldi"
+maker = "Vivaldi Technologies"
+what = "Web browser. Each tab can be a separate process."
+busy = "With many tabs, video or heavy pages."

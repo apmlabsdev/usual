@@ -1,0 +1,5 @@
+match = ["obs64.exe"]
+name = "OBS Studio"
+maker = "OBS Project"
+what = "Records and streams the screen."
+busy = "While it records or streams."

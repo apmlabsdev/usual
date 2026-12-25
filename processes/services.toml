@@ -1,0 +1,5 @@
+match = ["services.exe"]
+name = "Windows services manager"
+maker = "Microsoft"
+what = "Starts and stops the services of Windows."
+busy = "For a moment after starting the PC."

@@ -1,0 +1,5 @@
+match = ["Discord.exe"]
+name = "Discord"
+maker = "Discord"
+what = "Chat and voice calls."
+busy = "During calls or while you share the screen."

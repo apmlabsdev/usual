@@ -1,0 +1,25 @@
+name: Something is wrong
+description: A wrong number, a silly question, a crash.
+labels: ["bug"]
+body:
+  - type: textarea
+    id: said
+    attributes:
+      label: What did Usual say or do?
+      description: Pictures help. Look for private things in them first.
+    validations: { required: true }
+  - type: textarea
+    id: expected
+    attributes: { label: "What was true, or what did you expect?" }
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes: { label: Usual version, description: "In Settings, under About.", placeholder: 0.1.0 }
+    validations: { required: true }
+  - type: dropdown
+    id: windows
+    attributes: { label: Windows, options: [Windows 11, Windows 10, Other] }
+    validations: { required: true }
+  - type: input
+    id: graphics
+    attributes: { label: Graphics card, description: Only if it is about graphics or video memory. }

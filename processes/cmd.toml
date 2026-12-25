@@ -1,0 +1,5 @@
+match = ["cmd.exe"]
+name = "Command Prompt"
+maker = "Microsoft"
+what = "Runs commands, sometimes started by other apps."
+busy = "Rarely."

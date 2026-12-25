@@ -1,0 +1,5 @@
+match = ["wsl.exe", "wslhost.exe", "wslrelay.exe", "wslservice.exe"]
+name = "Windows Subsystem for Linux"
+maker = "Microsoft"
+what = "Starts Linux and links it to Windows."
+busy = "Rarely. The real use is shown under vmmem."

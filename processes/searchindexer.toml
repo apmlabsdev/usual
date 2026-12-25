@@ -1,0 +1,5 @@
+match = ["SearchIndexer.exe", "SearchFilterHost.exe", "SearchProtocolHost.exe"]
+name = "Windows Search index"
+maker = "Microsoft"
+what = "Reads your files so that search is fast."
+busy = "After many files were added or changed."

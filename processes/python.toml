@@ -1,0 +1,5 @@
+match = ["python.exe", "pythonw.exe"]
+name = "Python"
+maker = "Python Software Foundation"
+what = "Runs Python scripts, on its own or inside other apps."
+busy = "Depends on the script."

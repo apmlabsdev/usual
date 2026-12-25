@@ -1,0 +1,5 @@
+match = ["EXCEL.EXE"]
+name = "Excel"
+maker = "Microsoft"
+what = "Spreadsheets."
+busy = "While large sheets calculate."

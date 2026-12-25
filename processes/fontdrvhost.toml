@@ -1,0 +1,5 @@
+match = ["fontdrvhost.exe"]
+name = "Windows font driver"
+maker = "Microsoft"
+what = "Reads fonts in a closed-off place."
+busy = "Rarely."

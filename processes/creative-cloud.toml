@@ -1,0 +1,5 @@
+match = ["Creative Cloud.exe", "Adobe Desktop Service.exe", "CCXProcess.exe", "CoreSync.exe"]
+name = "Creative Cloud"
+maker = "Adobe"
+what = "Installs, updates and syncs Adobe apps."
+busy = "While updates install or files sync."

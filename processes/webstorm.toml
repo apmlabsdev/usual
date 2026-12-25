@@ -1,0 +1,5 @@
+match = ["webstorm64.exe"]
+name = "WebStorm"
+maker = "JetBrains"
+what = "Code editor for JavaScript."
+busy = "While it indexes a project."

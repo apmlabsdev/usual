@@ -1,0 +1,5 @@
+match = ["MoUsoCoreWorker.exe", "usoclient.exe"]
+name = "Windows Update check"
+maker = "Microsoft"
+what = "Looks for updates and plans restarts."
+busy = "While updates are looked for."

@@ -1,0 +1,38 @@
+name: Describe an app
+description: Explain what a program does, in plain words. No code needed.
+title: "Describe: "
+labels: ["describe an app"]
+body:
+  - type: input
+    id: match
+    attributes:
+      label: File name
+      description: As Usual or Task Manager shows it. Only the name, not the folder.
+      placeholder: OneDrive.exe
+    validations: { required: true }
+  - type: input
+    id: name
+    attributes: { label: Name people know, placeholder: OneDrive }
+    validations: { required: true }
+  - type: input
+    id: maker
+    attributes: { label: Who makes it, placeholder: Microsoft }
+    validations: { required: true }
+  - type: input
+    id: what
+    attributes:
+      label: What does it do?
+      description: One plain sentence, up to 120 characters.
+      placeholder: Keeps your files in step with Microsoft's cloud.
+    validations: { required: true }
+  - type: input
+    id: busy
+    attributes:
+      label: When is it normal for it to use a lot?
+      placeholder: While many or large files sync.
+    validations: { required: true }
+  - type: input
+    id: source
+    attributes:
+      label: How do you know?
+      description: A page from its maker, if there is one.

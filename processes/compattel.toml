@@ -1,0 +1,5 @@
+match = ["CompatTelRunner.exe"]
+name = "Windows compatibility check"
+maker = "Microsoft"
+what = "Collects facts about this PC for Windows upgrades."
+busy = "From time to time, for several minutes."

@@ -1,0 +1,5 @@
+match = ["dwm.exe"]
+name = "Desktop Window Manager"
+maker = "Microsoft"
+what = "Draws all windows on the screen."
+busy = "With several large screens, video or many moving windows."

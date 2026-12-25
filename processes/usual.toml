@@ -1,0 +1,5 @@
+match = ["usual.exe"]
+name = "Usual"
+maker = "APM Labs"
+what = "This app. It measures the others."
+busy = "Rarely."

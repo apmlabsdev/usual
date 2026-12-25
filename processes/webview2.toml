@@ -1,0 +1,5 @@
+match = ["msedgewebview2.exe"]
+name = "Edge WebView2"
+maker = "Microsoft"
+what = "Shows web content inside other apps, such as Teams or Outlook."
+busy = "When the app that uses it is busy."

@@ -1,0 +1,5 @@
+match = ["ChatGPT.exe"]
+name = "ChatGPT"
+maker = "OpenAI"
+what = "AI assistant."
+busy = "While it answers."

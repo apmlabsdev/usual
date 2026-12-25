@@ -1,0 +1,5 @@
+match = ["OUTLOOK.EXE", "olk.exe"]
+name = "Outlook"
+maker = "Microsoft"
+what = "Email and calendar."
+busy = "While a large mailbox syncs."

@@ -1,0 +1,5 @@
+match = ["POWERPNT.EXE"]
+name = "PowerPoint"
+maker = "Microsoft"
+what = "Presentations."
+busy = "With many pictures or while exporting video."

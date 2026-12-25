@@ -1,0 +1,5 @@
+match = ["Adobe Premiere Pro.exe"]
+name = "Premiere Pro"
+maker = "Adobe"
+what = "Edits video."
+busy = "While it plays, renders or exports."

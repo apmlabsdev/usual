@@ -1,0 +1,5 @@
+match = ["ghostkey.exe"]
+name = "GhostKey"
+maker = "APM Labs"
+what = "Hides keys and passwords from the clipboard and shared screens."
+busy = "Rarely."

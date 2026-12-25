@@ -1,0 +1,5 @@
+match = ["SystemSettings.exe"]
+name = "Settings"
+maker = "Microsoft"
+what = "The Settings app of Windows."
+busy = "Rarely."

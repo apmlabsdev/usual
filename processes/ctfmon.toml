@@ -1,0 +1,5 @@
+match = ["ctfmon.exe"]
+name = "Text input"
+maker = "Microsoft"
+what = "Keyboard layouts, handwriting and the emoji panel."
+busy = "Rarely."

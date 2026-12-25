@@ -1,0 +1,5 @@
+match = ["ms-teams.exe", "Teams.exe"]
+name = "Microsoft Teams"
+maker = "Microsoft"
+what = "Chat, calls and meetings."
+busy = "During calls, more so with video or a shared screen."

@@ -1,0 +1,5 @@
+match = ["Photoshop.exe"]
+name = "Photoshop"
+maker = "Adobe"
+what = "Edits pictures."
+busy = "With large files or many layers."

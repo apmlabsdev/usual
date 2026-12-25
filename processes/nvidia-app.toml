@@ -1,0 +1,5 @@
+match = ["NVIDIA App.exe", "NVIDIA Overlay.exe"]
+name = "NVIDIA App"
+maker = "NVIDIA"
+what = "Driver updates, game settings and recording."
+busy = "While it records or updates."

@@ -1,0 +1,5 @@
+match = ["opera.exe"]
+name = "Opera"
+maker = "Opera"
+what = "Web browser. Each tab can be a separate process."
+busy = "With many tabs, video or heavy pages."

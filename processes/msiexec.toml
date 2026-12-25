@@ -1,0 +1,5 @@
+match = ["msiexec.exe"]
+name = "Windows Installer"
+maker = "Microsoft"
+what = "Installs, updates and removes programs."
+busy = "While something installs."

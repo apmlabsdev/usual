@@ -1,0 +1,5 @@
+match = ["msedge.exe"]
+name = "Microsoft Edge"
+maker = "Microsoft"
+what = "Web browser. Each tab can be a separate process."
+busy = "With many tabs, video or heavy pages."

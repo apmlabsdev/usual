@@ -1,0 +1,5 @@
+match = ["Spotify.exe"]
+name = "Spotify"
+maker = "Spotify"
+what = "Plays music."
+busy = "Rarely."

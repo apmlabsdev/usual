@@ -1,0 +1,5 @@
+match = ["ollama.exe", "ollama app.exe"]
+name = "Ollama"
+maker = "Ollama"
+what = "Runs AI models on this PC."
+busy = "While a model answers. A loaded model takes several GB."

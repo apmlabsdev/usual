@@ -1,0 +1,5 @@
+match = ["vlc.exe"]
+name = "VLC"
+maker = "VideoLAN"
+what = "Plays video and music."
+busy = "With 4K video on older PCs."

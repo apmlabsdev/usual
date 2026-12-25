@@ -1,0 +1,5 @@
+match = ["service:BITS"]
+name = "Background downloads"
+maker = "Microsoft"
+what = "Downloads files for Windows and other programs while the network is free."
+busy = "While updates or other large files download."

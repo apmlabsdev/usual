@@ -1,0 +1,5 @@
+match = ["NisSrv.exe"]
+name = "Microsoft Defender network check"
+maker = "Microsoft"
+what = "Looks for known attacks in network traffic."
+busy = "Rarely."

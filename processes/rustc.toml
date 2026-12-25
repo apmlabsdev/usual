@@ -1,0 +1,5 @@
+match = ["rustc.exe", "cargo.exe"]
+name = "Rust compiler"
+maker = "Rust project"
+what = "Builds Rust programs."
+busy = "The whole time it builds."

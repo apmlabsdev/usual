@@ -1,0 +1,5 @@
+match = ["service:wuauserv"]
+name = "Windows Update"
+maker = "Microsoft"
+what = "Finds and downloads updates."
+busy = "While updates download."

@@ -1,0 +1,5 @@
+match = ["smss.exe"]
+name = "Windows session manager"
+maker = "Microsoft"
+what = "Opens a session for each person who signs in."
+busy = "Rarely."

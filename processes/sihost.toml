@@ -1,0 +1,5 @@
+match = ["sihost.exe"]
+name = "Windows shell host"
+maker = "Microsoft"
+what = "Shows parts of the desktop, such as notifications and the Start menu."
+busy = "Rarely."

@@ -1,0 +1,5 @@
+match = ["pycharm64.exe"]
+name = "PyCharm"
+maker = "JetBrains"
+what = "Code editor for Python."
+busy = "While it indexes a project."

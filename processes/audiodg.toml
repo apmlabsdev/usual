@@ -1,0 +1,5 @@
+match = ["audiodg.exe"]
+name = "Windows audio"
+maker = "Microsoft"
+what = "Mixes sound and applies sound effects."
+busy = "During calls or with sound effects turned on."

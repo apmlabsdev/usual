@@ -1,0 +1,5 @@
+match = ["WINWORD.EXE"]
+name = "Word"
+maker = "Microsoft"
+what = "Writes documents."
+busy = "With very long documents."

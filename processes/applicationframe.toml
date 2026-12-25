@@ -1,0 +1,5 @@
+match = ["ApplicationFrameHost.exe"]
+name = "Store app frame"
+maker = "Microsoft"
+what = "Draws the window around Store apps."
+busy = "Rarely."

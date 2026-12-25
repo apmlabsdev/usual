@@ -1,0 +1,5 @@
+match = ["Resolve.exe"]
+name = "DaVinci Resolve"
+maker = "Blackmagic Design"
+what = "Edits video and corrects color."
+busy = "While it plays, renders or exports."

@@ -1,0 +1,5 @@
+match = ["rundll32.exe"]
+name = "Windows helper runner"
+maker = "Microsoft"
+what = "Starts small pieces of Windows and of drivers."
+busy = "Rarely."

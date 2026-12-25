@@ -1,0 +1,5 @@
+match = ["HandBrake.exe", "HandBrake.Worker.exe"]
+name = "HandBrake"
+maker = "HandBrake Team"
+what = "Converts video files."
+busy = "The whole time it converts."

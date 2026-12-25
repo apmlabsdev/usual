@@ -1,0 +1,5 @@
+match = ["AfterFX.exe", "aerendercore.exe"]
+name = "After Effects"
+maker = "Adobe"
+what = "Motion graphics and video effects."
+busy = "While it previews or renders. It takes as much memory as you allow."

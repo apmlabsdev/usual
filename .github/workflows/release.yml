@@ -1,0 +1,37 @@
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: The tag is the version in Cargo.toml
+        shell: bash
+        run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+      - name: Test the release build
+        run: cargo test --release --locked
+      - name: Build
+        run: cargo build --release --locked --bins
+      - name: Zip
+        shell: pwsh
+        run: |
+          mkdir out/usual | Out-Null
+          Copy-Item target/release/usual.exe, target/release/usual-ctl.exe, LICENSE out/usual
+          ./scripts/licenses.ps1 out/usual/THIRD-PARTY-LICENSES.txt
+          Compress-Archive out/usual/* out/usual-windows-x64.zip
+          cd out
+          "$((Get-FileHash usual-windows-x64.zip).Hash.ToLower())  usual-windows-x64.zip" | Set-Content SHA256SUMS.txt
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: out/usual-windows-x64.zip
+      - name: Draft, a person publishes it
+        shell: bash
+        run: gh release create "$GITHUB_REF_NAME" out/usual-windows-x64.zip out/SHA256SUMS.txt --draft --verify-tag --title "Usual ${GITHUB_REF_NAME#v}" --generate-notes

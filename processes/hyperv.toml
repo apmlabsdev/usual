@@ -1,0 +1,5 @@
+match = ["vmms.exe", "vmcompute.exe", "vmwp.exe"]
+name = "Hyper-V"
+maker = "Microsoft"
+what = "Manages virtual machines, also for WSL and Docker."
+busy = "While a virtual machine starts. Its real use is shown under vmmem."

@@ -1,0 +1,7 @@
+/target
+*.pdb
+*.log
+Thumbs.db
+docs/claude-plans/
+*.stackdump
+CLAUDE.local.md

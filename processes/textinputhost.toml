@@ -1,0 +1,5 @@
+match = ["TextInputHost.exe"]
+name = "Touch keyboard and emoji"
+maker = "Microsoft"
+what = "The on-screen keyboard, emoji panel and clipboard history."
+busy = "Rarely."

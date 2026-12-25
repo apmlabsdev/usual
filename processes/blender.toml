@@ -1,0 +1,5 @@
+match = ["blender.exe"]
+name = "Blender"
+maker = "Blender Foundation"
+what = "3D modelling and animation."
+busy = "While it renders."

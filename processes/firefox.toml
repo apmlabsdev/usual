@@ -1,0 +1,5 @@
+match = ["firefox.exe"]
+name = "Firefox"
+maker = "Mozilla"
+what = "Web browser. Tabs share several processes."
+busy = "With many tabs, video or heavy pages."

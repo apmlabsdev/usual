@@ -1,0 +1,5 @@
+match = ["powershell.exe", "pwsh.exe"]
+name = "PowerShell"
+maker = "Microsoft"
+what = "Runs commands and scripts, sometimes started by other apps."
+busy = "Depends on the script."

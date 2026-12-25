@@ -1,0 +1,5 @@
+match = ["WUDFHost.exe"]
+name = "Windows device drivers"
+maker = "Microsoft"
+what = "Runs drivers for devices such as sensors and USB gadgets."
+busy = "Rarely."

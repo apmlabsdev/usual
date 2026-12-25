@@ -1,0 +1,5 @@
+match = ["WhatsApp.exe", "WhatsApp.Root.exe"]
+name = "WhatsApp"
+maker = "Meta"
+what = "Messages and calls."
+busy = "While it loads old messages or during calls."

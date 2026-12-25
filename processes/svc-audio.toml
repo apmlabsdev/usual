@@ -1,0 +1,5 @@
+match = ["service:Audiosrv"]
+name = "Windows Audio"
+maker = "Microsoft"
+what = "Manages sound for all programs."
+busy = "Rarely."

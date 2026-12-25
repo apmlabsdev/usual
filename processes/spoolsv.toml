@@ -1,0 +1,5 @@
+match = ["spoolsv.exe"]
+name = "Print queue"
+maker = "Microsoft"
+what = "Sends documents to the printer."
+busy = "While printing."

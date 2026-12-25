@@ -1,0 +1,5 @@
+match = ["WmiPrvSE.exe"]
+name = "Windows management information"
+maker = "Microsoft"
+what = "Answers questions from other programs about this PC."
+busy = "When a monitoring or maker's tool asks all the time."

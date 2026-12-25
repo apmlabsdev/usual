@@ -1,0 +1,5 @@
+match = ["devenv.exe"]
+name = "Visual Studio"
+maker = "Microsoft"
+what = "Builds Windows and .NET software."
+busy = "While it opens, builds or analyses a project."

@@ -1,0 +1,5 @@
+match = ["smartscreen.exe"]
+name = "SmartScreen"
+maker = "Microsoft"
+what = "Checks programs and pages before they open."
+busy = "For a moment when you open something new."

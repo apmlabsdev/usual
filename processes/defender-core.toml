@@ -1,0 +1,5 @@
+match = ["MpDefenderCoreService.exe"]
+name = "Microsoft Defender core"
+maker = "Microsoft"
+what = "Helps the antivirus of Windows stay up and running."
+busy = "Rarely."

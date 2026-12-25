@@ -1,0 +1,5 @@
+match = ["Cursor.exe"]
+name = "Cursor"
+maker = "Anysphere"
+what = "Code editor with AI help."
+busy = "While it indexes a project."

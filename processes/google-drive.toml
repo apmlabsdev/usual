@@ -1,0 +1,5 @@
+match = ["GoogleDriveFS.exe"]
+name = "Google Drive"
+maker = "Google"
+what = "Keeps your files in step with Google's cloud."
+busy = "While many or large files sync."

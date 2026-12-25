@@ -1,0 +1,5 @@
+match = ["MsMpEng.exe"]
+name = "Microsoft Defender"
+maker = "Microsoft"
+what = "The antivirus that comes with Windows."
+busy = "During a scan, or while many files are copied, built or installed."

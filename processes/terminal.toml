@@ -1,0 +1,5 @@
+match = ["WindowsTerminal.exe", "OpenConsole.exe"]
+name = "Windows Terminal"
+maker = "Microsoft"
+what = "Tabs for command lines."
+busy = "When a command prints a lot of text."

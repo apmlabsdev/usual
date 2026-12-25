@@ -1,0 +1,5 @@
+match = ["taskhostw.exe"]
+name = "Windows scheduled tasks"
+maker = "Microsoft"
+what = "Runs the planned jobs of Windows."
+busy = "While the PC is idle and Windows does its upkeep."

@@ -1,0 +1,5 @@
+match = ["Lightroom.exe", "lightroomcc.exe"]
+name = "Lightroom"
+maker = "Adobe"
+what = "Sorts and edits photos."
+busy = "While it imports, builds previews or exports."

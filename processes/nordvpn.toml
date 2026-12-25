@@ -1,0 +1,5 @@
+match = ["NordVPN.exe", "nordvpn-service.exe"]
+name = "NordVPN"
+maker = "Nord Security"
+what = "Sends your internet traffic through a VPN."
+busy = "During large downloads."

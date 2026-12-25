@@ -1,0 +1,5 @@
+match = ["lsass.exe"]
+name = "Windows sign-in security"
+maker = "Microsoft"
+what = "Checks passwords and keeps you signed in."
+busy = "Rarely."

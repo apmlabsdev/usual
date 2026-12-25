@@ -1,0 +1,5 @@
+match = ["service:EventLog"]
+name = "Windows event log"
+maker = "Microsoft"
+what = "Writes down what happens in Windows."
+busy = "When some program reports the same error again and again."

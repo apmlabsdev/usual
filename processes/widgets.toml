@@ -1,0 +1,5 @@
+match = ["Widgets.exe", "WidgetService.exe"]
+name = "Widgets"
+maker = "Microsoft"
+what = "News, weather and other cards on the taskbar."
+busy = "Rarely."

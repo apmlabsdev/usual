@@ -1,0 +1,5 @@
+match = ["TrustedInstaller.exe", "TiWorker.exe"]
+name = "Windows Update installer"
+maker = "Microsoft"
+what = "Installs and tidies up Windows updates."
+busy = "While updates install, sometimes for half an hour."

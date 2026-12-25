@@ -1,0 +1,5 @@
+match = ["PhoneExperienceHost.exe"]
+name = "Phone Link"
+maker = "Microsoft"
+what = "Connects your phone to this PC."
+busy = "While it copies photos or messages."

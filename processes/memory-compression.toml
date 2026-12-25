@@ -1,0 +1,5 @@
+match = ["Memory Compression"]
+name = "Windows memory compression"
+maker = "Microsoft"
+what = "Squeezes memory that is not used right now, so more fits."
+busy = "When memory is nearly full."

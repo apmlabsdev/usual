@@ -1,0 +1,5 @@
+match = ["service:Dnscache"]
+name = "Internet name lookup"
+maker = "Microsoft"
+what = "Remembers the addresses of the sites you visit."
+busy = "Rarely."

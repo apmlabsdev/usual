@@ -1,0 +1,5 @@
+match = ["SecurityHealthService.exe", "SecurityHealthSystray.exe"]
+name = "Windows Security"
+maker = "Microsoft"
+what = "Shows the state of protection next to the clock."
+busy = "Rarely."

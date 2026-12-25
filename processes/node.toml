@@ -1,0 +1,5 @@
+match = ["node.exe"]
+name = "Node.js"
+maker = "OpenJS Foundation"
+what = "Runs JavaScript tools and servers, often started by a code editor or a terminal."
+busy = "While it builds or tests. A forgotten one can stay for days."

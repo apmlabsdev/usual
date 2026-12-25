@@ -1,0 +1,5 @@
+match = ["Secure System"]
+name = "Windows secure area"
+maker = "Microsoft"
+what = "Keeps passwords and keys apart from the rest of Windows."
+busy = "Rarely."

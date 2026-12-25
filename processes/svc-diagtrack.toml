@@ -1,0 +1,5 @@
+match = ["service:DiagTrack"]
+name = "Windows diagnostics"
+maker = "Microsoft"
+what = "Sends diagnostic data to Microsoft, as set in Settings."
+busy = "From time to time."

@@ -1,0 +1,5 @@
+match = ["studio64.exe"]
+name = "Android Studio"
+maker = "Google"
+what = "Builds Android apps."
+busy = "While it indexes or builds."

@@ -1,0 +1,5 @@
+match = ["slack.exe"]
+name = "Slack"
+maker = "Slack Technologies"
+what = "Work chat."
+busy = "With several workspaces or during calls."

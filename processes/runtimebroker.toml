@@ -1,0 +1,5 @@
+match = ["RuntimeBroker.exe"]
+name = "Runtime Broker"
+maker = "Microsoft"
+what = "Checks what Store apps are allowed to use."
+busy = "For a moment when a Store app opens."

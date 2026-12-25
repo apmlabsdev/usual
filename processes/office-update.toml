@@ -1,0 +1,5 @@
+match = ["OfficeClickToRun.exe"]
+name = "Microsoft Office updates"
+maker = "Microsoft"
+what = "Installs and updates Office."
+busy = "While Office updates."

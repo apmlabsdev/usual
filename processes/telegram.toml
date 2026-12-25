@@ -1,0 +1,5 @@
+match = ["Telegram.exe"]
+name = "Telegram"
+maker = "Telegram"
+what = "Messages and calls."
+busy = "While it downloads media."
