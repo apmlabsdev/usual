@@ -10,7 +10,6 @@ A small Windows app that learns what each program normally uses on *your* PC<br>
 and tells you, in plain words, when something uses more.
 
 [![check](https://github.com/apmlabsdev/usual/actions/workflows/check.yml/badge.svg)](https://github.com/apmlabsdev/usual/actions/workflows/check.yml)
-[![release](https://img.shields.io/github/v/release/apmlabsdev/usual?label=release)](https://github.com/apmlabsdev/usual/releases/latest)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 [**Download for Windows**](https://github.com/apmlabsdev/usual/releases/latest) · [How it works](docs/how-it-works.md) · [Describe an app](#describe-an-app-no-code-needed)
