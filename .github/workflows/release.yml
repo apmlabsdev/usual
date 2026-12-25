@@ -28,7 +28,7 @@ jobs:
           ./scripts/licenses.ps1 out/usual/THIRD-PARTY-LICENSES.txt
           Compress-Archive out/usual/* out/usual-windows-x64.zip
           cd out
-          "$((Get-FileHash usual-windows-x64.zip).Hash.ToLower())  usual-windows-x64.zip" | Set-Content SHA256SUMS.txt
+          "$((Get-FileHash usual-windows-x64.zip).Hash.ToLower())  usual-windows-x64.zip`n" | Set-Content SHA256SUMS.txt -NoNewline
       - uses: actions/attest-build-provenance@v2
         with:
           subject-path: out/usual-windows-x64.zip
