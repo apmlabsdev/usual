@@ -9,7 +9,15 @@ pub mod procs {
 
     pub use crate::os::RawProc;
 
+    #[repr(C)]
+    #[derive(Default)]
+    struct MachTimebaseInfo {
+        numer: u32,
+        denom: u32,
+    }
+
     extern "C" {
+        fn mach_timebase_info(info: *mut MachTimebaseInfo) -> c_int;
         fn proc_listallpids(buffer: *mut c_void, buffersize: c_int) -> c_int;
         fn proc_pidinfo(pid: c_int, flavor: c_int, arg: u64, buffer: *mut c_void, buffersize: c_int) -> c_int;
         fn proc_pidpath(pid: c_int, buffer: *mut c_void, buffersize: u32) -> c_int;
@@ -19,8 +27,8 @@ pub mod procs {
     fn timebase() -> (u64, u64) {
         static TB: OnceLock<(u64, u64)> = OnceLock::new();
         *TB.get_or_init(|| unsafe {
-            let mut info: libc::mach_timebase_info_data_t = zeroed();
-            if libc::mach_timebase_info(&mut info) == 0 && info.denom != 0 {
+            let mut info = MachTimebaseInfo::default();
+            if mach_timebase_info(&mut info) == 0 && info.denom != 0 {
                 (info.numer as u64, info.denom as u64)
             } else {
                 (1, 1)
@@ -269,75 +277,61 @@ pub mod gpu {
 
 pub mod net {
     use std::collections::HashSet;
-    use std::ffi::{c_int, c_void};
-    use std::mem::{size_of, zeroed};
-    use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+    use std::net::IpAddr;
+    use std::process::Command;
 
     pub use crate::os::is_public;
 
-    extern "C" {
-        fn proc_pidinfo(pid: c_int, flavor: c_int, arg: u64, buffer: *mut c_void, buffersize: c_int) -> c_int;
-        fn proc_pidfdinfo(pid: c_int, fd: c_int, flavor: c_int, buffer: *mut c_void, buffersize: c_int) -> c_int;
+    fn parse_remote_ip(field: &str) -> Option<IpAddr> {
+        let (_, remote) = field.split_once("->")?;
+        let host = if let Some(rest) = remote.strip_prefix('[') {
+            rest.split_once(']')?.0
+        } else {
+            remote.rsplit_once(':')?.0
+        };
+        host.parse().ok()
     }
 
-    pub fn online_pids() -> HashSet<u32> {
+    fn parse_lsof(text: &str) -> HashSet<u32> {
         let mut out = HashSet::new();
-        let fd_size = size_of::<libc::proc_fdinfo>() as c_int;
-        for pid in super::procs::list_pids() {
-            let need = unsafe { proc_pidinfo(pid, libc::PROC_PIDLISTFDS, 0, std::ptr::null_mut(), 0) };
-            if need <= 0 {
-                continue;
-            }
-            let n = (need / fd_size) as usize;
-            let mut fds = vec![unsafe { zeroed::<libc::proc_fdinfo>() }; n];
-            let got = unsafe {
-                proc_pidinfo(pid, libc::PROC_PIDLISTFDS, 0, fds.as_mut_ptr() as *mut c_void, need)
-            };
-            if got <= 0 {
-                continue;
-            }
-            for fd in &fds[..(got / fd_size) as usize] {
-                if fd.proc_fdtype != libc::PROX_FDTYPE_SOCKET as u32 {
-                    continue;
-                }
-                let mut si: libc::socket_fdinfo = unsafe { zeroed() };
-                let sgot = unsafe {
-                    proc_pidfdinfo(
-                        pid,
-                        fd.proc_fd,
-                        libc::PROC_PIDFDSOCKETINFO,
-                        &mut si as *mut _ as *mut c_void,
-                        size_of::<libc::socket_fdinfo>() as c_int,
-                    )
-                };
-                if sgot < size_of::<libc::socket_fdinfo>() as c_int {
-                    continue;
-                }
-                if si.psi.soi_kind != libc::SOCKINFO_TCP {
-                    continue;
-                }
-                let tcp = unsafe { si.psi.soi_proto.pri_tcp };
-                if tcp.tcpsi_state != libc::TSI_S_ESTABLISHED {
-                    continue;
-                }
-                let ip: Option<IpAddr> = match si.psi.soi_family {
-                    libc::AF_INET => {
-                        let raw = unsafe { tcp.tcpsi_ini.insi_faddr.ina_46.i46a_addr4.s_addr };
-                        Some(IpAddr::V4(Ipv4Addr::from(raw.to_ne_bytes())))
+        let mut cur_pid: Option<u32> = None;
+        for line in text.lines() {
+            if let Some(p) = line.strip_prefix('p') {
+                cur_pid = p.parse().ok();
+            } else if let Some(n) = line.strip_prefix('n') {
+                if let Some(pid) = cur_pid {
+                    if parse_remote_ip(n).is_some_and(is_public) {
+                        out.insert(pid);
                     }
-                    libc::AF_INET6 => {
-                        let raw = unsafe { tcp.tcpsi_ini.insi_faddr.ina_6.s6_addr };
-                        Some(IpAddr::V6(Ipv6Addr::from(raw)))
-                    }
-                    _ => None,
-                };
-                if ip.is_some_and(is_public) {
-                    out.insert(pid as u32);
-                    break;
                 }
             }
         }
         out
+    }
+
+    /// Reads established TCP connections locally (`-nP` disables DNS and port lookups).
+    pub fn online_pids() -> HashSet<u32> {
+        let Ok(out) = Command::new("/usr/sbin/lsof")
+            .args(["-nP", "-iTCP", "-sTCP:ESTABLISHED", "-F", "pn"])
+            .output()
+        else {
+            return HashSet::new();
+        };
+        parse_lsof(&String::from_utf8_lossy(&out.stdout))
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn parses_lsof_public_connections() {
+            let sample = "p100\nn192.168.1.5:50000->1.1.1.1:443\np200\nn127.0.0.1:8080->127.0.0.1:51000\np300\nn[fe80::1]:50000->[2606:4700::1111]:443\n";
+            let pids = parse_lsof(sample);
+            assert!(pids.contains(&100));
+            assert!(!pids.contains(&200));
+            assert!(pids.contains(&300));
+        }
     }
 }
 

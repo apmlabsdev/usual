@@ -42,7 +42,7 @@ The recorder is the only one that writes history. The window is a separate proce
 - Process metrics come directly from `libproc` (`proc_listallpids`, `proc_pidinfo`, `proc_pid_rusage`) and Mach/sysctl (`host_statistics`, `host_statistics64`, `hw.memsize`) with no admin rights.
 - Helper processes inside an `.app` bundle (such as browser renderers) are grouped under the outer `.app` name.
 - Signatures are verified offline with `/usr/bin/codesign --verify` (ad-hoc binaries count as unsigned).
-- Connections are read locally from `PROC_PIDLISTFDS` / `PROC_PIDFDSOCKETINFO` without opening sockets.
+- Connections are read locally via `/usr/sbin/lsof -nP -iTCP -sTCP:ESTABLISHED` (DNS/port lookups disabled) without opening sockets.
 - Per-process GPU counters are not exposed by macOS without private APIs, so graphics tiles hide automatically.
 - Autostart uses a LaunchAgent in `~/Library/LaunchAgents/dev.apmlabs.usual.plist`. Data lives in `~/Library/Application Support/APM Labs/Usual`.
 
