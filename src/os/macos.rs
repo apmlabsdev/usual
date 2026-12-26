@@ -381,13 +381,13 @@ pub mod sign {
             }
             return Sign::Unknown;
         }
-        let Ok(desc) = Command::new("/usr/bin/codesign").args(["-d", "-v", path]).output() else {
+        let Ok(desc) = Command::new("/usr/bin/codesign").args(["-d", "-vv", path]).output() else {
             return Sign::Unknown;
         };
         let err = String::from_utf8_lossy(&desc.stderr);
         if err.contains("Signature=adhoc") {
             Sign::Unsigned
-        } else if err.contains("Authority=") {
+        } else if err.contains("Authority=") || err.contains("TeamIdentifier=") {
             Sign::Signed
         } else {
             Sign::Unknown
