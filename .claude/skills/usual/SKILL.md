@@ -10,7 +10,7 @@ Always set `USUAL_DATA_DIR` to a test folder first, so the person's real history
 - `history <name|pc> [cpu|memory|files|gpu|video] [hour|day] [--json]`, `summary [--json]`, `export [now|hour|day] [--json]`
 - `fine <number from look>`, `unfine`, `mute <name> [hours]`, `unmute <name>`, `mutes`
 - `startup [on|off]`, `notify [on|off]`, `theme [system|light|dark]`, `clear yes`
-- `start`, `stop`, `open`, `wait <seconds>`, `help`
+- `start`, `stop`, `open`, `updates [open]`, `wait <seconds>`, `help`
 - exit code: 0 done, 1 stopped at an error, 2 nothing measured yet
 
 Invented history: `cargo run --example seed -- <folder> demo`. A real load: `cargo run --example burn -- <threads> <seconds>`. Pictures of the window: `cargo run --example shot -- <folder> shot:main click:300,340 shot:open`.

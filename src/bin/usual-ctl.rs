@@ -32,6 +32,7 @@ usual-ctl: one command per line, from the arguments or from standard input.
                         window colour theme
   start | stop          start or stop measuring
   open                  open the window
+  updates [open]        show current version and releases link (or open it in browser)
   clear yes             delete everything it learned
   wait <seconds>
   help
@@ -550,6 +551,17 @@ fn run(line: &str) -> Result<String, String> {
             std::process::Command::new(exe).spawn().map_err(|e| e.to_string())?;
             Ok("opened".into())
         }
+        "updates" => {
+            const URL: &str = "https://github.com/apmlabsdev/usual/releases/latest";
+            match arg(1) {
+                None => Ok(format!("Usual {} ({}) — {URL}", env!("CARGO_PKG_VERSION"), os::OS_NAME)),
+                Some("open") => {
+                    shell::open_page(URL);
+                    Ok(format!("opened {URL}"))
+                }
+                Some(x) => Err(format!("{x}: use updates or updates open")),
+            }
+        }
         "clear" => {
             if arg(1) != Some("yes") {
                 return Err("this deletes everything it learned; write: clear yes".into());
@@ -653,6 +665,7 @@ mod tests {
         assert!(run("history onedrive cpu hour").unwrap().contains("OneDrive"));
         assert!(run("summary --json").unwrap().contains("minutes_today"));
         assert!(run("export --json").unwrap().contains("headline"));
+        assert!(run("updates").unwrap().contains("releases/latest"));
 
         std::env::remove_var("USUAL_DATA_DIR");
         let _ = std::fs::remove_dir_all(&dir);

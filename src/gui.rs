@@ -976,6 +976,14 @@ impl App {
                 env!("CARGO_PKG_VERSION"),
                 os::OS_NAME
             )));
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                if ui.button("Check for updates").on_hover_text("Opens the latest release page in your browser").clicked() {
+                    shell::open_page("https://github.com/apmlabsdev/usual/releases/latest");
+                }
+                ui.label(p.soft("Replacing the app file keeps all your history."));
+            });
+            ui.add_space(4.0);
             ui.horizontal(|ui| {
                 if ui.link("Project on GitHub").on_hover_text("Opens github.com in your browser").clicked() {
                     shell::open_page("https://github.com/apmlabsdev/usual");
