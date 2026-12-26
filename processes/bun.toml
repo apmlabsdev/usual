@@ -1,0 +1,5 @@
+match = ["bun", "bun.exe"]
+name = "Bun"
+maker = "Oven"
+what = "Fast JavaScript and TypeScript runtime, bundler and package manager."
+busy = "While installing packages, bundling or running dev servers."

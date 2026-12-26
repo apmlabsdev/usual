@@ -1,0 +1,5 @@
+match = ["coreaudiod"]
+name = "Core Audio"
+maker = "Apple"
+what = "Handles all sound input and output on macOS."
+busy = "During calls, audio recording or music production."

@@ -1,0 +1,5 @@
+match = ["Xorg", "Xwayland"]
+name = "Xorg Display Server"
+maker = "X.Org Foundation"
+what = "Draws windows and passes mouse and keyboard input on Linux."
+busy = "During games, video playback or rapid screen updates."

@@ -1,0 +1,5 @@
+match = ["pulseaudio"]
+name = "PulseAudio"
+maker = "freedesktop.org"
+what = "Mixes and routes sound from apps to speakers and microphones on Linux."
+busy = "During voice calls or low-latency audio playback."

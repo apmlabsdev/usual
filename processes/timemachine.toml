@@ -1,0 +1,5 @@
+match = ["backupd", "backupd-helper"]
+name = "Time Machine"
+maker = "Apple"
+what = "Backs up your Mac files to a Time Machine drive."
+busy = "While a scheduled backup is copying changed files."

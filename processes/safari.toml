@@ -1,0 +1,5 @@
+match = ["Safari", "com.apple.WebKit.WebContent", "com.apple.WebKit.Networking"]
+name = "Safari"
+maker = "Apple"
+what = "Apple's web browser. Each tab runs in its own WebKit process."
+busy = "With many tabs, video or heavy pages."

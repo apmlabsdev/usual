@@ -1,0 +1,5 @@
+match = ["Xcode", "SourceKitService"]
+name = "Xcode"
+maker = "Apple"
+what = "Apple's code editor and build tools for Mac and iOS apps."
+busy = "While compiling projects, indexing code or running simulators."

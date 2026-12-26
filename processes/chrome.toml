@@ -1,4 +1,4 @@
-match = ["chrome.exe"]
+match = ["chrome.exe", "google-chrome", "chromium", "chromium-browser"]
 name = "Google Chrome"
 maker = "Google"
 what = "Web browser. Each tab can be a separate process."

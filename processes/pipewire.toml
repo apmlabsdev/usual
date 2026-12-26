@@ -1,0 +1,5 @@
+match = ["pipewire", "pipewire-pulse", "wireplumber"]
+name = "PipeWire"
+maker = "PipeWire Project"
+what = "Handles audio and video streams across apps on Linux."
+busy = "During calls, screen sharing, recording or music production."

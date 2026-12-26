@@ -1,0 +1,5 @@
+match = ["kitty"]
+name = "Kitty"
+maker = "Kovid Goyal"
+what = "GPU-accelerated terminal emulator."
+busy = "With many tabs, images or fast-scrolling output."

@@ -1,0 +1,5 @@
+match = ["deno", "deno.exe"]
+name = "Deno"
+maker = "Deno Land"
+what = "JavaScript and TypeScript runtime for scripts and servers."
+busy = "While type-checking, testing or serving requests."

@@ -1,0 +1,5 @@
+match = ["alacritty", "alacritty.exe"]
+name = "Alacritty"
+maker = "Alacritty Contributors"
+what = "GPU-accelerated terminal emulator."
+busy = "When commands print a huge stream of output."

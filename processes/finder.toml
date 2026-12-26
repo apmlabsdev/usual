@@ -1,0 +1,5 @@
+match = ["Finder"]
+name = "Finder"
+maker = "Apple"
+what = "Manages your desktop, folders and files on macOS."
+busy = "While copying large files, searching or building previews."

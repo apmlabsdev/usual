@@ -1,0 +1,5 @@
+match = ["systemd", "systemd-journald", "systemd-udevd"]
+name = "systemd"
+maker = "systemd Project"
+what = "Starts and manages background services and logs on Linux."
+busy = "Right after boot, during updates or heavy logging."

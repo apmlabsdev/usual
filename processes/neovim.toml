@@ -1,0 +1,5 @@
+match = ["nvim", "nvim.exe"]
+name = "Neovim"
+maker = "Neovim"
+what = "Terminal-based text and code editor."
+busy = "With large files or heavy plugins and language servers."

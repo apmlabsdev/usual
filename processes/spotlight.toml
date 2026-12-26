@@ -1,0 +1,5 @@
+match = ["mds", "mds_stores", "mdworker", "mdworker_shared"]
+name = "Spotlight"
+maker = "Apple"
+what = "Indexes files on your Mac so Spotlight search is instant."
+busy = "After an update, restoring a backup or plugging in a drive."

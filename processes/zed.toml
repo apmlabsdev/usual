@@ -1,0 +1,5 @@
+match = ["zed", "zed-editor", "Zed.exe"]
+name = "Zed"
+maker = "Zed Industries"
+what = "Fast code editor with built-in language servers and collaboration."
+busy = "While indexing a large repository or running language servers."

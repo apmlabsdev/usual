@@ -1,0 +1,5 @@
+match = ["Hyprland"]
+name = "Hyprland"
+maker = "Hyprwm"
+what = "Tiling Wayland compositor that arranges and draws windows on Linux."
+busy = "During animations, screen sharing or gaming."

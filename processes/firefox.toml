@@ -1,4 +1,4 @@
-match = ["firefox.exe"]
+match = ["firefox.exe", "firefox-bin", "firefox-esr"]
 name = "Firefox"
 maker = "Mozilla"
 what = "Web browser. Tabs share several processes."

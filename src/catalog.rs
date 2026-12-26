@@ -19,23 +19,43 @@ pub struct Entry {
     pub busy: String,
 }
 
-fn all() -> &'static HashMap<String, Entry> {
-    static ALL: OnceLock<HashMap<String, Entry>> = OnceLock::new();
+struct Index {
+    by_match: HashMap<String, Entry>,
+    by_name: HashMap<String, Entry>,
+}
+
+fn all() -> &'static Index {
+    static ALL: OnceLock<Index> = OnceLock::new();
     ALL.get_or_init(|| {
-        let mut m = HashMap::new();
+        let mut by_match = HashMap::new();
+        let mut by_name = HashMap::new();
         // A bad file is stopped by the test below; here it is only skipped.
         for e in FILES.iter().filter_map(|(_, text)| toml::from_str::<Entry>(text).ok()) {
+            by_name.entry(e.name.to_lowercase()).or_insert_with(|| e.clone());
             for k in &e.matches {
-                m.insert(k.to_lowercase(), e.clone());
+                by_match.insert(k.to_lowercase(), e.clone());
             }
         }
-        m
+        Index { by_match, by_name }
     })
 }
 
 /// The description of an app, by its key. A borrowed Windows name gets none.
 pub fn find(key: &str) -> Option<&'static Entry> {
-    all().get(&key.to_lowercase())
+    let idx = all();
+    let k = key.to_lowercase();
+    if let Some(e) = idx.by_match.get(&k) {
+        return Some(e);
+    }
+    if !k.contains('|') && !k.ends_with(".exe") {
+        if let Some(e) = idx.by_match.get(&format!("{k}.exe")) {
+            return Some(e);
+        }
+        if let Some(e) = idx.by_name.get(&k) {
+            return Some(e);
+        }
+    }
+    None
 }
 
 /// The name to show: ours, else the one the program gives itself, else its file name.
@@ -94,5 +114,13 @@ mod tests {
         assert!(!t.contains("ana"));
         assert_eq!(toml::from_str::<Entry>(&t).unwrap().matches, ["svchost.exe"]);
         assert!(toml::from_str::<Entry>(&template("a.exe", "He said \"hi\"")).is_ok());
+    }
+
+    #[test]
+    fn finds_unix_and_macos_keys_from_existing_catalog() {
+        assert_eq!(find("firefox").unwrap().name, "Firefox");
+        assert_eq!(find("google chrome").unwrap().name, "Google Chrome");
+        assert_eq!(find("node").unwrap().name, "Node.js");
+        assert!(find("svchost.exe|c:\\users\\ana\\svchost.exe").is_none());
     }
 }

@@ -1,0 +1,5 @@
+match = ["go", "go.exe", "gopls", "gopls.exe"]
+name = "Go Toolchain"
+maker = "Google"
+what = "Compiles Go programs and powers Go language features in code editors."
+busy = "While building packages, running tests or indexing modules."

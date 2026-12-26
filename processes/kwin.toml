@@ -1,0 +1,5 @@
+match = ["kwin_wayland", "kwin_x11"]
+name = "KWin"
+maker = "KDE"
+what = "Manages and draws windows in the KDE Plasma desktop."
+busy = "With multiple screens, video, games or desktop effects."

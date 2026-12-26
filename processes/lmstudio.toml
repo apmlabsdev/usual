@@ -1,0 +1,5 @@
+match = ["LM Studio", "LM Studio.exe"]
+name = "LM Studio"
+maker = "LM Studio"
+what = "Runs local AI language models directly on your computer."
+busy = "While a model is loaded in memory or generating responses."

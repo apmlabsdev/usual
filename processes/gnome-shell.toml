@@ -1,0 +1,5 @@
+match = ["gnome-shell"]
+name = "GNOME Shell"
+maker = "GNOME"
+what = "Draws the desktop, top bar, overview and windows in GNOME."
+busy = "With animations, multiple displays or heavy extensions."

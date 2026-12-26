@@ -1,0 +1,5 @@
+match = ["wezterm-gui", "wezterm-gui.exe"]
+name = "WezTerm"
+maker = "Wez Furlong"
+what = "Cross-platform terminal emulator and multiplexer."
+busy = "With many panes or large scrollback buffers."

@@ -1,0 +1,5 @@
+match = ["bird", "cloudd"]
+name = "iCloud Sync"
+maker = "Apple"
+what = "Keeps your iCloud Drive files and app data in step."
+busy = "While uploading or downloading many or large files."

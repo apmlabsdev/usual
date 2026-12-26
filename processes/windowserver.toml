@@ -1,0 +1,5 @@
+match = ["WindowServer"]
+name = "WindowServer"
+maker = "Apple"
+what = "Draws every window, animation and display on macOS."
+busy = "With multiple screens, video, games or fast scrolling."

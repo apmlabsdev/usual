@@ -1,0 +1,5 @@
+match = ["ghostty"]
+name = "Ghostty"
+maker = "Mitchell Hashimoto"
+what = "Native GPU-accelerated terminal emulator."
+busy = "With heavy terminal output or many splits."

@@ -1,4 +1,4 @@
-match = ["python.exe", "pythonw.exe"]
+match = ["python.exe", "pythonw.exe", "python3"]
 name = "Python"
 maker = "Python Software Foundation"
 what = "Runs Python scripts, on its own or inside other apps."

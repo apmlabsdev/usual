@@ -1,0 +1,5 @@
+match = ["snapd"]
+name = "Snap Daemon"
+maker = "Canonical"
+what = "Installs and updates Snap packages in the background on Linux."
+busy = "While downloading or refreshing Snap app updates."
