@@ -2,24 +2,24 @@
 
 ```mermaid
 flowchart LR
-  W[Windows: processes, services,<br>graphics counters, connection table] -->|every 5 s| R[Recorder<br>usual.exe --background]
+  OS[OS facts: processes, services,<br>graphics counters, connection table] -->|every 5 s| R[Recorder<br>usual --background]
   R -->|one average per minute| F[(Files in the data folder)]
-  F --> V[Window<br>usual.exe --window]
-  F --> C[usual-ctl.exe]
-  V -->|It's fine, delete, stop| F
+  F --> V[Window<br>usual --window]
+  F --> C[usual-ctl]
+  V -->|It's fine, mute, delete, stop| F
 ```
 
 The recorder is the only one that writes history. The window is a separate process, so the part that always runs stays small.
 
 | Part | File |
 |---|---|
-| Facts from Windows | `src/win/` |
+| Platform layer (Windows, macOS, Linux) | `src/os/`, `src/win/` |
 | Which processes are one app | `src/apps.rs` |
-| What is remembered | `src/history.rs` |
-| What is usual, and all limits | `src/usual.rs` |
+| What is remembered, settings & mutes | `src/history.rs` |
+| What is usual, time series, daily shifts & limits | `src/usual.rs` |
 | "Worth a look" | `src/advice.rs` |
-| Sentences and numbers | `src/report.rs` |
-| Recorder, icon, window, command tool | `src/recorder.rs`, `src/tray.rs`, `src/gui.rs`, `src/bin/usual-ctl.rs` |
+| Sentences, numbers & plain-text export | `src/report.rs` |
+| Recorder, tray/daemon, window, command tool | `src/recorder.rs`, `src/tray.rs`, `src/gui.rs`, `src/bin/usual-ctl.rs` |
 
 ## Rules
 
@@ -27,14 +27,33 @@ The recorder is the only one that writes history. The window is a separate proce
 - **Above usual** means over twice the level the app stays under 90% of the time, for 5 minutes in a row, and over 5% CPU, 500 MB, 20 MB/s of files, 15% graphics or 500 MB of video memory.
 - **Gets less than usual** appears only while the processor is over 85% full and the app gets under 75% of what it usually gets while working. It says what is seen, not why.
 - **Worth a look** shows at most 3 questions. "It's fine" silences that question for that app, or for that exact file when the file is the question. When the file is replaced, it asks again.
+- **Snooze & mute** lets you silence "above usual" alerts for an app for 24 hours (or until unmuted) without deleting its history.
+- **Notifications** are off by default. When turned on in Settings (or via `usual-ctl notify on`), Usual sends at most one desktop notice per app every 4 hours.
+
+## Platform notes
+
+### Windows
+- Process paths come from `NtQuerySystemInformation`, class 88 (with a documented `QueryFullProcessImageNameW` fallback).
+- Signatures are checked offline via `WinVerifyTrust` and signed catalogs (`WTD_CACHE_ONLY_URL_RETRIEVAL`). Store apps in `Program Files\WindowsApps` are trusted when their package signature exists.
+- Video memory is what the app keeps on the graphics card (or shared memory when graphics borrow system memory).
+- Data lives in `%LOCALAPPDATA%\APM Labs\Usual`.
+
+### macOS
+- Process metrics come directly from `libproc` (`proc_listallpids`, `proc_pidinfo`, `proc_pid_rusage`) and Mach/sysctl (`host_statistics`, `host_statistics64`, `hw.memsize`) with no admin rights.
+- Helper processes inside an `.app` bundle (such as browser renderers) are grouped under the outer `.app` name.
+- Signatures are verified offline with `/usr/bin/codesign --verify` (ad-hoc binaries count as unsigned).
+- Connections are read locally from `PROC_PIDLISTFDS` / `PROC_PIDFDSOCKETINFO` without opening sockets.
+- Per-process GPU counters are not exposed by macOS without private APIs, so graphics tiles hide automatically.
+- Autostart uses a LaunchAgent in `~/Library/LaunchAgents/dev.apmlabs.usual.plist`. Data lives in `~/Library/Application Support/APM Labs/Usual`.
+
+### Linux
+- Process metrics, memory, CPU, disk I/O, and established TCP connections are read directly from `/proc` (and DRM GPU counters from `/sys/class/drm` when exposed by the driver), with no root rights and no sockets opened.
+- Because Linux packages are verified by the distro package manager rather than per-binary Authenticode signatures, regular system/user binaries report "publisher: can't check" instead of creating false alarms; binaries running from `/tmp`, `/var/tmp`, `/dev/shm`, or `Downloads` still trigger the temporary/Downloads question.
+- Autostart uses an XDG entry in `~/.config/autostart/usual.desktop`. Data lives in `$XDG_DATA_HOME/usual` (or `~/.local/share/usual`).
 
 ## Known limits
 
-- The file behind a process comes from `NtQuerySystemInformation`, class 88, which Microsoft does not document. Without it the app falls back to a documented call that sees fewer processes.
-- A publisher is checked only with what is already on the PC. If Windows would need to download a certificate, the answer is "can't check".
-- Store apps are signed as a package. The app trusts files in the protected `WindowsApps` folder when their package has a signature; it does not check the signature again.
-- Video memory is what the app keeps on the graphics card. On PCs whose graphics have no memory of their own (or under 1 GB), it is the part of normal memory they borrow. Apps on the built-in graphics of a PC that also has a card show none. History from before video memory was measured is kept; its comparison starts after three days.
 - Connections are sampled every 5 seconds and only TCP is seen, so the app says "no connection seen", never "does not use the internet".
 - "Files" counts everything a program reads and writes, which includes some that never reaches the disk.
-- An app is recognised by its file name, so two different programs with the same file name share one history.
-- In its first minutes the app checks the publisher of every running program. If it is closed during that, the process can stay for some seconds until Windows finishes reading the file. History is already saved by then.
+- An app is recognised by its file name (or `.app` bundle on macOS), so two different programs with the same name share one history.
+- On Windows, publisher checks run on a slow background thread during the first minutes; closing during a check can wait a few seconds while Windows finishes reading the file. History is already saved by then.

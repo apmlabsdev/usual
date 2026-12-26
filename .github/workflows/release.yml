@@ -7,31 +7,80 @@ permissions:
   id-token: write
   attestations: write
 jobs:
-  windows:
-    runs-on: windows-latest
-    env:
-      GH_TOKEN: ${{ github.token }}
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            artifact: usual-windows-x64.zip
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            artifact: usual-macos-arm64.tar.gz
+          - os: macos-latest
+            target: x86_64-apple-darwin
+            artifact: usual-macos-x64.tar.gz
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            artifact: usual-linux-x64.tar.gz
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
       - name: The tag is the version in Cargo.toml
         shell: bash
         run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+      - name: Linux build libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends pkg-config libxkbcommon-dev libwayland-dev libx11-dev libxcursor-dev libxi-dev libxrandr-dev libgl1-mesa-dev libegl1-mesa-dev
+      - name: Install Rust target
+        if: matrix.target == 'x86_64-apple-darwin'
+        run: rustup target add x86_64-apple-darwin
       - name: Test the release build
+        if: matrix.target != 'x86_64-apple-darwin'
         run: cargo test --release --locked
       - name: Build
-        run: cargo build --release --locked --bins
-      - name: Zip
+        run: cargo build --release --locked --bins --target ${{ matrix.target }}
+      - name: Package Windows
+        if: runner.os == 'Windows'
         shell: pwsh
         run: |
           mkdir out/usual | Out-Null
-          Copy-Item target/release/usual.exe, target/release/usual-ctl.exe, LICENSE out/usual
+          Copy-Item target/${{ matrix.target }}/release/usual.exe, target/${{ matrix.target }}/release/usual-ctl.exe, LICENSE out/usual
           ./scripts/licenses.ps1 out/usual/THIRD-PARTY-LICENSES.txt
-          Compress-Archive out/usual/* out/usual-windows-x64.zip
-          cd out
-          "$((Get-FileHash usual-windows-x64.zip).Hash.ToLower())  usual-windows-x64.zip`n" | Set-Content SHA256SUMS.txt -NoNewline
+          Compress-Archive out/usual/* out/${{ matrix.artifact }}
+      - name: Package Unix
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          mkdir -p out/usual
+          cp target/${{ matrix.target }}/release/usual target/${{ matrix.target }}/release/usual-ctl LICENSE out/usual/
+          chmod +x out/usual/usual out/usual/usual-ctl
+          python3 scripts/licenses.py "${{ matrix.target }}" out/usual/THIRD-PARTY-LICENSES.txt
+          tar -czf "out/${{ matrix.artifact }}" -C out usual
       - uses: actions/attest-build-provenance@v2
         with:
-          subject-path: out/usual-windows-x64.zip
+          subject-path: out/${{ matrix.artifact }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: out/${{ matrix.artifact }}
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        run: |
+          cd dist
+          sha256sum usual-* > SHA256SUMS.txt
       - name: Draft, a person publishes it
-        shell: bash
-        run: gh release create "$GITHUB_REF_NAME" out/usual-windows-x64.zip out/SHA256SUMS.txt --draft --verify-tag --title "Usual ${GITHUB_REF_NAME#v}" --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" dist/usual-* dist/SHA256SUMS.txt --draft --verify-tag --title "Usual ${GITHUB_REF_NAME#v}" --generate-notes
