@@ -22,21 +22,7 @@ extern "system" {
 
 const LENGTH_MISMATCH: i32 = 0xC0000004u32 as i32;
 
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct RawProc {
-    pub pid: u32,
-    pub name: String,
-    /// `C:\...`, or empty for the few parts of Windows that have no file.
-    pub path: String,
-    /// Unix seconds, 0 when Windows does not say.
-    pub start: i64,
-    /// CPU time used so far, in 100 ns units.
-    pub cpu_time: u64,
-    /// Private memory in use, in bytes (the number Task Manager shows).
-    pub mem: u64,
-    /// Bytes read and written so far.
-    pub io: u64,
-}
+pub use crate::os::RawProc;
 
 pub fn filetime_to_unix(ft: i64) -> i64 {
     if ft <= 0 {

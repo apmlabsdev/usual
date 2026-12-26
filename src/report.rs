@@ -3,6 +3,7 @@ use std::collections::{HashMap, HashSet};
 
 use crate::advice::{advice, size, Advice};
 use crate::history::{Now, Proc, Store, Use, ALL, CPU, GPU, IO, MEM, VMEM};
+use crate::os::{self, Sign};
 use crate::usual::{self, limits, Range, Unusual};
 use crate::catalog;
 
@@ -17,6 +18,8 @@ pub struct Row {
     /// One line under the name.
     pub note: String,
     pub procs: usize,
+    /// Metric that stood out for this row, when known.
+    pub what: Option<usize>,
 }
 
 #[derive(Clone, Debug)]
@@ -91,7 +94,7 @@ pub fn is_old(now: &Now, t: i64) -> bool {
 
 /// When the file itself is the question, its file name is shown: anyone can call a file chrome.exe.
 fn look_name(store: &Store, a: &Advice) -> String {
-    match a.path.rsplit('\\').next() {
+    match os::path_file_name(&a.path) {
         Some(file) if a.about != a.key => file.into(),
         _ => app_name(store, &a.key),
     }
@@ -99,8 +102,33 @@ fn look_name(store: &Store, a: &Advice) -> String {
 
 /// Is the name of this app only taken from a file without a verified publisher?
 pub fn name_is_a_claim(now: &Now, key: &str) -> bool {
-    use crate::win::sign::Sign;
     now.procs.iter().any(|p| p.key == key && matches!(p.sign, Sign::Unsigned | Sign::Broken))
+}
+
+/// Plain label for a "Worth a look" reason id (shown in Settings).
+pub fn reason_label(id: &str) -> &'static str {
+    match id {
+        "changed" => "file changed after signing",
+        "windows-name" => "Windows name in another folder",
+        "temp-unsigned" => "runs from Downloads or temp without verified publisher",
+        "unsigned-online" => "no verified publisher and connected",
+        "growing" => "memory keeps growing",
+        "long-running" => "running for days",
+        "background" => "heavy in the background",
+        "new" => "new here today",
+        _ => "silenced question",
+    }
+}
+
+/// Plain metric name.
+pub fn metric_name(what: usize) -> &'static str {
+    match what {
+        CPU => "Processor",
+        MEM => "Memory",
+        IO => "Files",
+        GPU => "Graphics",
+        _ => "Video memory",
+    }
 }
 
 /// Below this a number is not worth showing.
@@ -127,11 +155,16 @@ pub fn live(now: &Now) -> Vec<(String, Use)> {
     v
 }
 
-/// `only`: show and sort by one kind of use (`CPU`, `MEM`, `VMEM`...) instead of all.
+/// `only`: show and sort by one kind of use (`CPU`, `MEM`, `IO`, `GPU`, `VMEM`) instead of all.
 pub fn report(store: &Store, now: &Now, range: Range, only: Option<usize>, t: i64) -> Report {
     let base = usual::usual(store, t);
-    let mut found = usual::unusual(store, &base, range, only, t);
-    let slowed = usual::slowed(store, &base, range, t).filter(|_| only.is_none_or(|o| o == CPU));
+    let muted: HashSet<String> = store.mutes(t).into_iter().map(|m| m.key).collect();
+    let mut found: Vec<Unusual> = usual::unusual(store, &base, range, only, t)
+        .into_iter()
+        .filter(|u| !muted.contains(&u.key))
+        .collect();
+    let slowed = usual::slowed(store, &base, range, t)
+        .filter(|s| only.is_none_or(|o| o == CPU) && !muted.contains(&s.key));
     // An app can be above usual in memory and still be the one that is slowed down: say both.
     let both = slowed.as_ref().filter(|s| found.iter().any(|u| u.key == s.key)).cloned();
     if both.is_none() {
@@ -155,7 +188,7 @@ pub fn report(store: &Store, now: &Now, range: Range, only: Option<usize>, t: i6
             catalog::find(&u.key).map_or(String::new(), |e| e.what.clone())
         };
         Row { key: u.key.clone(), name: app_name(store, &u.key), value: amount(u.what, u.value),
-            usually: usually(u), note: format!("{when}{what}").trim().to_string(), procs: count(&u.key) }
+            usually: usually(u), note: format!("{when}{what}").trim().to_string(), procs: count(&u.key), what: Some(u.what) }
     }).collect();
 
     let shown: HashSet<&str> = found.iter().map(|u| u.key.as_str()).collect();
@@ -167,7 +200,7 @@ pub fn report(store: &Store, now: &Now, range: Range, only: Option<usize>, t: i6
     let rest = all.iter().filter(|(k, _)| !shown.contains(k.as_str())).map(|(k, u)| Row {
         key: k.clone(), name: app_name(store, k), value: only.map_or_else(|| summary(u), |o| amount(o, u[o])),
         usually: only.and_then(|o| base.get(k).filter(|b| b.p90[o].is_finite()).map(|b| format!("usually {}", bare(o, b.p50[o])))).unwrap_or_default(),
-        note: catalog::find(k).map_or(String::new(), |e| e.what.clone()), procs: count(k),
+        note: catalog::find(k).map_or(String::new(), |e| e.what.clone()), procs: count(k), what: only,
     }).collect();
 
     let days = usual::days_learned(store, t);
@@ -178,6 +211,8 @@ pub fn report(store: &Store, now: &Now, range: Range, only: Option<usize>, t: i6
         let verb = if range == Range::Now { "is" } else { "was" };
         (match only {
             Some(MEM) => format!("More memory {verb} used than usual"),
+            Some(IO) => format!("More file activity {verb} seen than usual"),
+            Some(GPU) => format!("Graphics {verb} busier than usual"),
             Some(VMEM) => format!("More video memory {verb} used than usual"),
             Some(CPU) => format!("The processor {verb} busier than usual"),
             _ => format!("Your PC {verb} busier than usual"),
@@ -188,7 +223,7 @@ pub fn report(store: &Store, now: &Now, range: Range, only: Option<usize>, t: i6
     } else if only.is_some_and(|o| base.values().all(|b| b.p90[o].is_infinite())) {
         ("Still learning what is usual".into(), "This was not measured for long enough yet. Until then you see what each app uses, without a comparison.".into())
     } else if let Some(o) = only {
-        let what = match o { CPU => "processor use", MEM => "memory", _ => "video memory" };
+        let what = match o { CPU => "processor use", MEM => "memory", IO => "file activity", GPU => "graphics", _ => "video memory" };
         (format!("Nothing unusual in {what}"), String::new())
     } else {
         ("Nothing unusual found".into(),
@@ -200,9 +235,52 @@ pub fn report(store: &Store, now: &Now, range: Range, only: Option<usize>, t: i6
     Report { headline, detail, unusual, look, rest }
 }
 
+/// Privacy-safe plain-text report (never includes file paths, usernames, or IP addresses).
+pub fn plain_export(store: &Store, now: &Now, range: Range, t: i64) -> String {
+    let r = report(store, now, range, None, t);
+    let [cpu, mem, io, gpu, vmem] = now.total;
+    let mut lines = vec![
+        format!("Usual {} ({}) — {}", env!("CARGO_PKG_VERSION"), os::OS_NAME, r.headline),
+    ];
+    if !r.detail.is_empty() {
+        lines.push(r.detail.clone());
+    }
+    let mut sys = format!("Whole computer: {cpu:.0}% CPU, {} of {} memory", size(mem), size(now.mem_total));
+    if io >= 1.0 {
+        sys.push_str(&format!(", {io:.0} MB/s files"));
+    }
+    if now.gpu_available || gpu > 0.0 || vmem > 0.0 {
+        sys.push_str(&format!(", {gpu:.0}% graphics, {} video memory", video_memory(vmem, now.vmem_total)));
+    }
+    lines.push(sys);
+    if !r.unusual.is_empty() {
+        lines.push(String::new());
+        lines.push("Not as usual:".into());
+        for x in &r.unusual {
+            let parts = if x.procs > 1 { format!(" ({} parts)", x.procs) } else { String::new() };
+            lines.push(format!("- {}{parts}: {}, {}", x.name, x.value, x.usually));
+        }
+    }
+    if !r.look.is_empty() {
+        lines.push(String::new());
+        lines.push("Worth a look:".into());
+        for l in &r.look {
+            lines.push(format!("- {} {}", l.name, l.advice.text));
+        }
+    }
+    if !r.rest.is_empty() {
+        lines.push(String::new());
+        lines.push("Top apps:".into());
+        for x in r.rest.iter().take(10) {
+            let parts = if x.procs > 1 { format!(" ({} parts)", x.procs) } else { String::new() };
+            lines.push(format!("- {}{parts}: {}", x.name, x.value));
+        }
+    }
+    lines.join("\n")
+}
+
 /// One line about a process: "chrome.exe, 310 MB, 2 hours, verified publisher".
 pub fn proc_line(p: &Proc, t: i64) -> String {
-    use crate::win::sign::Sign;
     let mut s = vec![summary(&p.usage)];
     if p.start > 0 {
         s.push(format!("running for {}", ago(t - p.start)));
@@ -299,5 +377,34 @@ mod tests {
         let r = report(&s, &Now::default(), Range::Hour, None, NOW);
         assert_eq!(r.headline, "Still learning what is usual");
         assert!(r.detail.starts_with("Day 2 of 4") && r.unusual.is_empty() && r.rest[0].usually.is_empty());
+    }
+
+    #[test]
+    fn muted_app_is_hidden_from_unusual_and_export_has_no_paths() {
+        let dir = crate::history::tests::tmp("muted-export");
+        let mut s = past(3, &[("onedrive.exe", [1.0, 300.0, 0.0, 0.0, 0.0])]);
+        s.dir = dir.clone();
+        recent(&mut s, 10, 60.0, &[("onedrive.exe", [22.0, 300.0, 0.0, 0.0, 0.0])]);
+        let state = Now {
+            t: NOW,
+            total: [60.0, 8000.0, 5.0, 0.0, 0.0],
+            mem_total: 16_000.0,
+            procs: vec![Proc {
+                pid: 10,
+                name: "OneDrive.exe".into(),
+                path: "C:\\Users\\secretuser\\OneDrive.exe".into(),
+                key: "onedrive.exe".into(),
+                usage: [22.0, 300.0, 0.0, 0.0, 0.0],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let exported = plain_export(&s, &state, Range::Now, NOW);
+        assert!(exported.contains("OneDrive") && !exported.contains("secretuser"));
+        assert_eq!(report(&s, &state, Range::Now, None, NOW).unusual.len(), 1);
+        s.mute("onedrive.exe", NOW + 3600, NOW).unwrap();
+        assert!(report(&s, &state, Range::Now, None, NOW).unusual.is_empty());
+        assert_eq!(report(&s, &state, Range::Day, None, NOW + 7200).unusual.len(), 1);
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

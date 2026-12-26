@@ -25,6 +25,10 @@ fn main() {
     code.push_str("];\n");
     fs::write(out.join("processes.rs"), code).unwrap();
 
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
+        return;
+    }
+
     let ico = out.join("usual.ico");
     fs::write(&ico, icon::ico(&[16, 24, 32, 48, 64])).unwrap();
     let rc = out.join("usual.rc");

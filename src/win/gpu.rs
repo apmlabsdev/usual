@@ -11,15 +11,7 @@ use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_LOCAL_MACHINE, RRF
 
 const MB: f64 = 1024.0 * 1024.0;
 
-#[derive(Default)]
-pub struct Reading {
-    /// Percent of the busiest engine, per process and for the whole card.
-    pub busy: HashMap<u32, f32>,
-    pub total: f32,
-    /// Video memory in MB, per process and for the whole PC.
-    pub memory: HashMap<u32, f32>,
-    pub memory_total: f32,
-}
+pub use crate::os::GpuReading as Reading;
 
 pub struct Gpu {
     query: isize,

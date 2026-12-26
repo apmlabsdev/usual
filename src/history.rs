@@ -15,7 +15,7 @@ use std::sync::Arc;
 
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 
-use crate::win::sign::Sign;
+use crate::os::Sign;
 
 pub const DAY: i64 = 86_400;
 pub const KEEP_DAYS: i64 = 14;
@@ -168,7 +168,45 @@ pub struct Now {
     pub mem_total: f32,
     /// Memory of the largest graphics card in MB, 0 when it uses the memory of the PC.
     pub vmem_total: f32,
+    /// True when this computer exposes graphics counters.
+    pub gpu_available: bool,
     pub procs: Vec<Proc>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ThemeChoice {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    pub asked_startup: bool,
+    pub notify: bool,
+    pub theme: ThemeChoice,
+}
+
+impl Settings {
+    pub fn load(dir: &Path) -> Settings {
+        read(&dir.join("settings.json")).unwrap_or_default()
+    }
+
+    pub fn save(&self, dir: &Path) -> std::io::Result<()> {
+        write(&dir.join("settings.json"), self)
+    }
+}
+
+/// An app silenced from "Above usual" alerts, either forever (`until == 0`) or until a Unix time.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Mute {
+    pub key: String,
+    /// 0 means muted until removed; otherwise Unix seconds when snooze expires.
+    pub until: i64,
+    pub t: i64,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -340,6 +378,45 @@ impl Store {
         Ok(last)
     }
 
+    /// Takes back one specific "It's fine" answer.
+    pub fn unanswer_one(&self, about: &str, reason: &str) -> std::io::Result<bool> {
+        let mut a = self.answers();
+        let before = a.len();
+        a.retain(|x| !(x.about == about && x.reason == reason));
+        let removed = a.len() != before;
+        if removed {
+            write(&self.dir.join("answers.json"), &a)?;
+        }
+        Ok(removed)
+    }
+
+    /// Active app mutes/snoozes at `now`.
+    pub fn mutes(&self, now: i64) -> Vec<Mute> {
+        let mut m: Vec<Mute> = read(&self.dir.join("muted.json")).unwrap_or_default();
+        m.retain(|x| x.until == 0 || x.until > now);
+        m
+    }
+
+    pub fn mute(&self, key: &str, until: i64, now: i64) -> std::io::Result<()> {
+        let mut m = self.mutes(now);
+        m.retain(|x| x.key != key);
+        m.push(Mute { key: key.into(), until, t: now });
+        write(&self.dir.join("muted.json"), &m)
+    }
+
+    pub fn unmute(&self, key: &str, now: i64) -> std::io::Result<bool> {
+        let mut m = self.mutes(now);
+        let before = m.len();
+        m.retain(|x| x.key != key);
+        let removed = m.len() != before;
+        write(&self.dir.join("muted.json"), &m)?;
+        Ok(removed)
+    }
+
+    pub fn is_muted(&self, key: &str, now: i64) -> bool {
+        self.mutes(now).iter().any(|x| x.key == key)
+    }
+
     pub fn read_now(dir: &Path) -> Option<Now> {
         read(&dir.join("now.json"))
     }
@@ -354,7 +431,7 @@ pub fn delete_history(dir: &Path) -> std::io::Result<()> {
             }
         }
     }
-    for f in ["seen.json", "now.json", "answers.json", "signs.json"] {
+    for f in ["seen.json", "now.json", "answers.json", "signs.json", "muted.json"] {
         match fs::remove_file(dir.join(f)) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
             _ => {}

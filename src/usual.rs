@@ -47,6 +47,8 @@ pub struct Base {
     pub p90: Use,
     /// Usual CPU while working, when it works often enough to know.
     pub working: Option<f32>,
+    /// Number of earlier days this baseline was learned from.
+    pub days: usize,
 }
 
 /// What is usual, from the last 14 days without today. Apps with too few days are left out.
@@ -72,6 +74,7 @@ pub fn usual(store: &Store, now: i64) -> HashMap<String, Base> {
                 p50: ALL.map(|i| h[i].quantile(0.5)),
                 p90: ALL.map(|i| if days[i] >= DAYS { h[i].quantile(0.9) } else { f32::INFINITY }),
                 working: (work.count() >= WORKING_MINUTES).then(|| work.quantile(0.5)),
+                days: days[CPU],
             };
             (k.to_string(), base)
         })
@@ -180,6 +183,143 @@ pub fn busiest(store: &Store, range: Range, only: Option<usize>, now: i64) -> Ve
     v
 }
 
+/// Minute-by-minute points `(unix_t, value)` for one app (or the whole PC if `key` is empty).
+/// `Range::Now` shows the last hour so charts always have visible context.
+pub fn series(store: &Store, key: &str, what: usize, range: Range, now: i64) -> Vec<(i64, f32)> {
+    let secs = match range {
+        Range::Day => Range::Day.seconds(),
+        Range::Now | Range::Hour => Range::Hour.seconds(),
+    };
+    let since = now - secs;
+    store
+        .minutes
+        .iter()
+        .filter(|m| m.t >= since)
+        .map(|m| {
+            let v = if key.is_empty() {
+                m.total[what]
+            } else {
+                m.get(key).map_or(0.0, |u| u[what])
+            };
+            (m.t, v)
+        })
+        .collect()
+}
+
+/// Unicode block sparkline for terminal output (`▁▂▃▄▅▆▇█`), downsampled to at most `width` buckets.
+pub fn sparkline(values: &[f32], width: usize) -> String {
+    const BARS: [char; 8] = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
+    if values.is_empty() || width == 0 {
+        return String::new();
+    }
+    let buckets: Vec<f32> = if values.len() <= width {
+        values.to_vec()
+    } else {
+        (0..width)
+            .map(|i| {
+                let a = i * values.len() / width;
+                let b = ((i + 1) * values.len() / width).max(a + 1).min(values.len());
+                values[a..b].iter().copied().fold(0.0f32, f32::max)
+            })
+            .collect()
+    };
+    let max = buckets.iter().copied().fold(0.0f32, f32::max);
+    if max <= 0.0 {
+        return "▁".repeat(buckets.len());
+    }
+    buckets
+        .into_iter()
+        .map(|v| {
+            let idx = ((v / max).clamp(0.0, 1.0) * 7.0).round() as usize;
+            BARS[idx.min(7)]
+        })
+        .collect()
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct DayShift {
+    pub key: String,
+    pub what: usize,
+    pub today: f32,
+    pub usually: f32,
+    pub ratio: f32,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Summary {
+    pub minutes_today: usize,
+    pub apps_today: usize,
+    pub days_learned: usize,
+    pub total_hours_learned: f32,
+    pub unusual_24h: usize,
+    pub shifts: Vec<DayShift>,
+}
+
+/// Compares today's accumulated usage against earlier days.
+pub fn today_summary(store: &Store, now: i64) -> Summary {
+    let today_id = store.day_of(now);
+    let base = usual(store, now);
+    let days_learned = days_learned(store, now);
+    let minutes_today = store
+        .minutes
+        .iter()
+        .filter(|m| store.day_of(m.t) == today_id)
+        .count();
+    let apps_today = store.days.get(&today_id).map_or(0, |d| d.len());
+    let total_minutes: u32 = store
+        .days
+        .values()
+        .map(|d| d.values().map(|a| a.minutes()).max().unwrap_or(0))
+        .sum();
+    let unusual_24h = unusual(store, &base, Range::Day, None, now).len();
+
+    let mut shifts = Vec::new();
+    if let Some(today_map) = store.days.get(&today_id) {
+        for (key, b) in &base {
+            let Some(ad) = today_map.get(key) else { continue };
+            if ad.minutes() < DAY_MINUTES {
+                continue;
+            }
+            let mut best: Option<(f32, DayShift)> = None;
+            for what in ALL {
+                if !b.p90[what].is_finite() {
+                    continue;
+                }
+                let today_val = ad.levels[what].quantile(0.5);
+                let usual_val = b.p50[what];
+                if today_val < FLOOR[what] {
+                    continue;
+                }
+                let ratio = if usual_val > 0.05 { today_val / usual_val } else { today_val / FLOOR[what] * 2.0 };
+                if ratio >= 1.5 && today_val > usual_val * 1.5 {
+                    let score = (today_val - usual_val) / FLOOR[what];
+                    if best.as_ref().is_none_or(|x| score > x.0) {
+                        best = Some((score, DayShift { key: key.clone(), what, today: today_val, usually: usual_val, ratio }));
+                    }
+                }
+            }
+            if let Some((_, s)) = best {
+                shifts.push(s);
+            }
+        }
+    }
+    shifts.sort_by(|a, b| {
+        ((b.today - b.usually) / FLOOR[b.what])
+            .total_cmp(&((a.today - a.usually) / FLOOR[a.what]))
+            .then_with(|| a.key.cmp(&b.key))
+    });
+    shifts.truncate(5);
+
+    Summary {
+        minutes_today,
+        apps_today,
+        days_learned,
+        total_hours_learned: total_minutes as f32 / 60.0,
+        unusual_24h,
+        shifts,
+    }
+}
+
 #[cfg(test)]
 pub mod tests {
     use super::*;
@@ -274,5 +414,19 @@ pub mod tests {
         let mut s = past(3, &[("premiere.exe", [85.0, 4000.0, 0.0, 0.0, 0.0])]);
         recent(&mut s, 10, 60.0, &[("premiere.exe", [55.0, 4000.0, 0.0, 0.0, 0.0])]);
         assert!(slowed(&s, &b, Range::Now, NOW).is_none());
+    }
+
+    #[test]
+    fn builds_series_sparkline_and_today_summary() {
+        let mut s = past(3, &[("chrome.exe", [2.0, 2000.0, 0.0, 0.0, 0.0])]);
+        recent(&mut s, 30, 50.0, &[("chrome.exe", [2.0, 6000.0, 0.0, 0.0, 0.0])]);
+        let pts = series(&s, "chrome.exe", crate::history::MEM, Range::Hour, NOW);
+        assert_eq!(pts.len(), 30);
+        assert_eq!(sparkline(&[0.0, 50.0, 100.0], 10).chars().count(), 3);
+        let sum = today_summary(&s, NOW);
+        assert_eq!(sum.days_learned, 3);
+        assert!(!sum.shifts.is_empty());
+        assert_eq!(sum.shifts[0].key, "chrome.exe");
+        assert!(sum.shifts[0].ratio >= 2.5);
     }
 }

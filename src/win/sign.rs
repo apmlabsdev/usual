@@ -3,7 +3,6 @@
 use std::ffi::c_void;
 use std::ptr::{null, null_mut};
 
-use serde::{Deserialize, Serialize};
 use windows_sys::core::GUID;
 use windows_sys::Win32::Foundation::{CloseHandle, GENERIC_READ, HANDLE, INVALID_HANDLE_VALUE};
 use windows_sys::Win32::Security::Cryptography::Catalog::{
@@ -17,17 +16,7 @@ use windows_sys::Win32::Storage::FileSystem::{
 };
 
 use super::wide;
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Sign {
-    /// Could not be checked, or not checked yet.
-    #[default]
-    Unknown,
-    Signed,
-    Unsigned,
-    /// The file was changed after it was signed.
-    Broken,
-}
+pub use crate::os::Sign;
 
 const BAD_DIGEST: u32 = 0x8009_6010;
 const NOT_SIGNED: [u32; 3] = [0x800B_0100, 0x800B_0003, 0x800B_0001];

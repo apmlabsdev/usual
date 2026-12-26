@@ -2,9 +2,9 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::apps;
-use crate::history::{Answer, Minute, Now, Proc, Store, Use, CPU, DAY, MEM};
+use crate::history::{Answer, Minute, Now, Proc, Store, Use, CPU, DAY, IO, MEM, VMEM};
+use crate::os::{self, Sign};
 use crate::usual::{days_learned, limits};
-use crate::win::sign::Sign;
 
 pub const MOST_AT_ONCE: usize = 3;
 const HOUR: i64 = 3600;
@@ -46,10 +46,12 @@ pub struct Advice {
     pub about: String,
     /// Follows the app's name: "has been running for 3 days and uses 1.2 GB. Still need it?"
     pub text: String,
-    pub todo: &'static str,
+    pub todo: String,
 }
 
-const CLOSE: &str = "If you don't need it, close it from its own menu or in Task Manager.";
+fn close_hint() -> String {
+    format!("If you don't need it, close it from its own menu or in {}.", os::TASK_MANAGER_NAME)
+}
 const KNOW: &str = "If you installed it, answer It's fine. If not, look up its name before you keep it.";
 
 pub fn size(mb: f32) -> String {
@@ -59,6 +61,12 @@ pub fn size(mb: f32) -> String {
 fn use_text(u: &Use) -> String {
     if u[CPU] >= limits::FLOOR[CPU] && u[MEM] < 1000.0 {
         format!("{:.0}% of the processor", u[CPU])
+    } else if u[MEM] >= limits::FLOOR[MEM] {
+        size(u[MEM])
+    } else if u[IO] >= limits::FLOOR[IO] {
+        format!("{:.0} MB/s of files", u[IO])
+    } else if u[VMEM] >= limits::FLOOR[VMEM] {
+        format!("{} of video memory", size(u[VMEM]))
     } else {
         size(u[MEM])
     }
@@ -109,40 +117,42 @@ fn always_runs(store: &Store, key: &str, start: i64) -> bool {
 /// The person just opened this app, maybe from Downloads: no need to ask about it.
 fn is_us(path: &str) -> bool {
     std::env::current_exe().is_ok_and(|e| {
-        ["usual.exe", "usual-ctl.exe"].iter().any(|n| e.with_file_name(n).to_string_lossy().eq_ignore_ascii_case(path))
+        [os::APP_BIN, os::CTL_BIN]
+            .iter()
+            .any(|n| e.with_file_name(n).to_string_lossy().eq_ignore_ascii_case(path))
     })
 }
 
-fn file_advice(p: &Proc) -> Option<(Reason, String, &'static str)> {
+fn file_advice(p: &Proc) -> Option<(Reason, String, String)> {
     if p.path.is_empty() || is_us(&p.path) {
         return None;
     }
     if p.sign == Sign::Broken {
         return Some((Reason::Changed, "looks odd: its file was changed after its publisher signed it.".into(),
-            "Installing it again from its official page puts the original file back."));
+            "Installing it again from its official page puts the original file back.".into()));
     }
     // The stamp comes with the publisher check, seconds later; an answer needs it.
     if !p.stamp.is_empty() && apps::borrows_windows_name(&p.name, &p.path) {
-        return Some((Reason::WindowsName, "looks odd: it has the name of a Windows program, but Windows keeps that file somewhere else.".into(), KNOW));
+        return Some((Reason::WindowsName, "looks odd: it has the name of a Windows program, but Windows keeps that file somewhere else.".into(), KNOW.into()));
     }
     if p.sign != Sign::Unsigned {
         return None;
     }
     if apps::runs_from_temp_or_downloads(&p.path) {
         let l = p.path.to_lowercase();
-        let place = if l.contains("\\downloads\\") { "your Downloads folder" } else { "a folder for temporary files" };
-        return Some((Reason::TempUnsigned, format!("looks odd: it runs from {place} and has no verified publisher."), KNOW));
+        let place = if l.contains("\\downloads\\") || l.contains("/downloads/") { "your Downloads folder" } else { "a folder for temporary files" };
+        return Some((Reason::TempUnsigned, format!("looks odd: it runs from {place} and has no verified publisher."), KNOW.into()));
     }
     p.online.then(|| (Reason::UnsignedOnline,
-        "has no verified publisher and has been connected to the internet. Do you know it?".into(), KNOW))
+        "has no verified publisher and has been connected to the internet. Do you know it?".into(), KNOW.into()))
 }
 
-fn app_advice(store: &Store, key: &str, procs: &[&Proc], now: i64) -> Option<(Reason, String, &'static str)> {
+fn app_advice(store: &Store, key: &str, procs: &[&Proc], now: i64) -> Option<(Reason, String, String)> {
     let hour = average(store, key, HOUR, now);
     let heavy = |u: &Use| u[CPU] >= limits::FLOOR[CPU] || u[MEM] >= limits::FLOOR[MEM];
     if let Some((a, b)) = growing(store, key, now) {
         return Some((Reason::Growing, format!("keeps growing: {} a few hours ago, {} now.", size(a), size(b)),
-            "Closing and opening it again usually gives the memory back."));
+            "Closing and opening it again usually gives the memory back.".into()));
     }
     if let Some(u) = hour.filter(heavy) {
         // Only the parts that are that old count: a new, busy one must not make an old, idle one look bad.
@@ -157,19 +167,19 @@ fn app_advice(store: &Store, key: &str, procs: &[&Proc], now: i64) -> Option<(Re
         if let Some(main) = old.iter().max_by(|a, b| a.usage[MEM].total_cmp(&b.usage[MEM])).filter(|_| heavy(&sum)) {
             if !always_runs(store, key, main.start) {
                 let days = (now - main.start) / DAY;
-                return Some((Reason::LongRunning, format!("has been running for {days} days and uses {}. Still need it?", use_text(&sum)), CLOSE));
+                return Some((Reason::LongRunning, format!("has been running for {days} days and uses {}. Still need it?", use_text(&sum)), close_hint()));
             }
         }
         let front = store.seen.get(key).map_or(0, |s| s.front);
         if front > 0 && now - front >= 3 * HOUR && (u[MEM] >= 2048.0 || u[CPU] >= limits::FLOOR[CPU]) {
             let hours = (now - front) / HOUR;
-            return Some((Reason::Background, format!("still uses {} in the background. You last had it open in front {hours} hours ago.", use_text(&u)), CLOSE));
+            return Some((Reason::Background, format!("still uses {} in the background. You last had it open in front {hours} hours ago.", use_text(&u)), close_hint()));
         }
     }
     let first = store.seen.get(key).map_or(0, |s| s.first);
     if first > now - DAY && first > 0 && days_learned(store, now) >= limits::DAYS {
         if let Some(u) = average(store, key, 600, now).filter(heavy) {
-            return Some((Reason::New, format!("is new here since today and uses {}.", use_text(&u)), KNOW));
+            return Some((Reason::New, format!("is new here since today and uses {}.", use_text(&u)), KNOW.into()));
         }
     }
     None
@@ -192,9 +202,9 @@ pub fn advice(store: &Store, state: &Now, answers: &[Answer], now: i64) -> Vec<A
             }))
             .filter(|a| !fine.contains(&(a.about.as_str(), a.reason.id())))
             .collect();
-        // Windows itself runs for days and in the background; that is its job.
+        // Core OS daemons run for days and in the background; that is their job.
         let first = procs[0];
-        let system = first.path.is_empty() || apps::in_windows_folder(&first.path);
+        let system = apps::in_system_folder(&first.path);
         if !system {
             if let Some((reason, text, todo)) = app_advice(store, key, procs, now) {
                 if !fine.contains(&(key, reason.id())) {
@@ -217,7 +227,7 @@ mod tests {
     const QUIET: Use = [1.0, 300.0, 0.0, 0.0, 0.0];
 
     fn proc(key: &str, path: &str) -> Proc {
-        Proc { pid: 1, name: path.rsplit('\\').next().unwrap().into(), path: path.into(), start: NOW - 600,
+        Proc { pid: 1, name: os::path_file_name(path).unwrap_or(key).into(), path: path.into(), start: NOW - 600,
             key: key.into(), sign: Sign::Signed, stamp: "1-1".into(), ..Default::default() }
     }
     fn state(p: Vec<Proc>) -> Now {
@@ -261,10 +271,10 @@ mod tests {
 
     #[test]
     fn does_not_ask_about_itself() {
-        let own = std::env::current_exe().unwrap().with_file_name("usual.exe");
-        let p = Proc { sign: Sign::Unsigned, online: true, ..proc("usual.exe", &own.to_string_lossy()) };
+        let own = std::env::current_exe().unwrap().with_file_name(os::APP_BIN);
+        let p = Proc { sign: Sign::Unsigned, online: true, ..proc(os::APP_BIN, &own.to_string_lossy()) };
         assert!(advice(&past(0, &[]), &state(vec![p]), &[], NOW).is_empty());
-        // Another file that calls itself usual.exe gets no such trust.
+        // Another file that calls itself usual gets no such trust.
         let p = Proc { sign: Sign::Unsigned, online: true, ..proc("usual.exe", "C:\\x\\usual.exe") };
         assert_eq!(one(&past(0, &[]), p).0, Reason::UnsignedOnline);
     }

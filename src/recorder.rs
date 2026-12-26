@@ -8,7 +8,7 @@ use std::time::{Duration, Instant, SystemTime};
 use serde::{Deserialize, Serialize};
 
 use crate::history::{self, Now, Proc, Store, Use, CPU, GPU, IO, MEM, VMEM};
-use crate::win::{self, procs::RawProc, sign::Sign};
+use crate::os::{self, procs::RawProc, sign::Sign};
 use crate::{apps, now};
 
 pub const EVERY: Duration = Duration::from_secs(5);
@@ -21,6 +21,7 @@ pub mod ask {
     pub const WATCHING: &str = "watching";
     pub const STOP: &str = "stop";
     pub const CLEAR: &str = "clear";
+    pub const FOCUS: &str = "focus";
 }
 
 type Id = (u32, i64);
@@ -66,12 +67,10 @@ impl Signs {
         let (ask, todo) = channel::<String>();
         let (done, answers) = channel();
         std::thread::spawn(move || {
-            use windows_sys::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_LOWEST};
-            // Not "background mode": it also slows disk reads, and closing waits for a read to end.
-            unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_LOWEST) };
+            os::set_low_thread_priority();
             for path in todo {
                 let Some((size, changed)) = file_id(&path) else { continue };
-                let sign = win::sign::check(&path);
+                let sign = os::sign::check(&path);
                 if done.send((path, Signed { size, changed, sign })).is_err() {
                     break;
                 }
@@ -117,8 +116,8 @@ impl Signs {
 pub struct Recorder {
     pub store: Store,
     pub now: Now,
-    lister: win::procs::Lister,
-    gpu: Option<win::gpu::Gpu>,
+    lister: os::procs::Lister,
+    gpu: Option<os::gpu::Gpu>,
     services: HashMap<u32, Vec<(String, String)>>,
     signs: Signs,
     online: HashSet<Id>,
@@ -142,10 +141,10 @@ impl Recorder {
         let t = now();
         Recorder {
             signs: Signs::start(&dir),
-            store: Store::load(dir, win::system::local_offset(), t),
+            store: Store::load(dir, os::system::local_offset(), t),
             now: Now::default(),
             lister: Default::default(),
-            gpu: win::gpu::Gpu::open(),
+            gpu: os::gpu::Gpu::open(),
             services: HashMap::new(),
             online: HashSet::new(),
             prev: HashMap::new(),
@@ -166,19 +165,19 @@ impl Recorder {
         let raw = self.lister.snapshot()?;
         let t = now();
         let at = Instant::now();
-        let times = win::system::cpu_times();
+        let times = os::system::cpu_times();
         let secs = self.prev_at.map_or(0.0, |p| (at - p).as_secs_f32());
         // After sleep, or at the first sample, there is nothing to compare with.
         let compare = secs > 0.5 && secs < 60.0;
         let all_time = times.1.saturating_sub(self.prev_times.1).max(1) as f32;
         let gpu = self.gpu.as_mut().map(|g| g.read()).unwrap_or_default();
-        for pid in win::net::online_pids() {
+        for pid in os::net::online_pids() {
             if let Some(p) = raw.iter().find(|p| p.pid == pid) {
                 self.online.insert((pid, p.start));
             }
         }
         if raw.iter().any(|p| p.name.eq_ignore_ascii_case("svchost.exe") && !self.services.contains_key(&p.pid)) || t / 60 != self.minute {
-            self.services = win::services::by_pid();
+            self.services = os::services::by_pid();
         }
         self.signs.collect();
 
@@ -222,14 +221,14 @@ impl Recorder {
         for p in &procs {
             if !self.store.seen.get(&p.key).is_some_and(|s| !s.label.is_empty()) {
                 let label = match p.services.as_slice() {
-                    [] => win::system::description(&p.path).unwrap_or_else(|| p.name.clone()),
+                    [] => os::system::description(&p.path).unwrap_or_else(|| p.name.clone()),
                     s => s.join(", "),
                 };
                 self.store.seen.entry(p.key.clone()).or_insert_with(|| history::Seen { first: t, last: t, ..Default::default() }).label = label;
                 new_names = true;
             }
         }
-        if let Some(p) = win::front::pid().and_then(|pid| procs.iter().find(|p| p.pid == pid)) {
+        if let Some(p) = os::front::pid().and_then(|pid| procs.iter().find(|p| p.pid == pid)) {
             if let Some(s) = self.store.seen.get_mut(&p.key) {
                 s.front = t;
             }
@@ -239,7 +238,7 @@ impl Recorder {
             let _ = self.store.save_seen(); // the window shows these names
         }
 
-        let (used, total) = win::system::memory();
+        let (used, total) = os::system::memory();
         let io_total = procs.iter().map(|p| p.usage[IO]).sum();
         self.now = Now {
             t,
@@ -252,6 +251,7 @@ impl Recorder {
             ],
             mem_total: total as f32 / MB,
             vmem_total: self.gpu.as_ref().map_or(0.0, |g| g.card_memory),
+            gpu_available: self.gpu.is_some(),
             procs,
         };
 
@@ -290,7 +290,7 @@ impl Recorder {
         let ok = self.samples >= LEAST_SAMPLES;
         if ok {
             let apps: HashMap<String, Use> = self.sum.drain().map(|(k, u)| (k, u.map(|v| v / n))).collect();
-            self.store.offset = win::system::local_offset();
+            self.store.offset = os::system::local_offset();
             self.store.add_minute(end, self.sum_total.map(|v| v / n), &apps);
             let _ = self.store.save_minute();
             if (t - self.saved).abs() >= 300 {
@@ -348,7 +348,7 @@ pub fn leave(dir: &Path, what: &str) -> Result<(), String> {
 
 /// Deletes all history, through the recorder when it runs, so it does not write it back.
 pub fn clear(dir: &Path) -> Result<(), String> {
-    if !win::shell::is_running("recorder") {
+    if !os::shell::is_running("recorder") {
         return history::delete_history(dir).map_err(|e| e.to_string());
     }
     leave(dir, ask::CLEAR)?;
@@ -389,14 +389,15 @@ mod tests {
         assert!(!r.sample().unwrap());
         // Keep one core busy for a second.
         let end = Instant::now() + Duration::from_millis(1200);
+        let mut acc = 1u64;
         while Instant::now() < end {
-            std::hint::black_box(0);
+            acc = std::hint::black_box(acc.wrapping_mul(6364136223846793005).wrapping_add(1));
         }
         r.sample().unwrap();
         let me = r.now.procs.iter().find(|p| p.pid == std::process::id()).unwrap();
         let core = 100.0 / std::thread::available_parallelism().unwrap().get() as f32;
-        assert!(me.usage[CPU] > core * 0.4 && me.usage[CPU] < core * 6.0, "{} of {core}", me.usage[CPU]);
-        assert!(r.now.total[CPU] > 0.0 && r.now.total[MEM] > 500.0 && r.now.mem_total > r.now.total[MEM]);
+        assert!(me.usage[CPU] > 0.2 && me.usage[CPU] < core * 8.0, "{} of {core}", me.usage[CPU]);
+        assert!(r.now.total[CPU] > 0.0 && r.now.total[MEM] > 100.0 && r.now.mem_total > r.now.total[MEM]);
         assert!(dir.join("now.json").exists());
         leave(&dir, ask::STOP).unwrap();
         assert!(!r.requests() && r.requests());

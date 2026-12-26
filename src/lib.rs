@@ -1,6 +1,6 @@
-//! Usual: which apps use more of this PC than they usually do.
-#[cfg(not(windows))]
-compile_error!("Usual runs on Windows only.");
+//! Usual: which apps use more of this computer than they usually do.
+#[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
+compile_error!("Usual runs on Windows, macOS, and Linux.");
 
 pub mod advice;
 pub mod apps;
@@ -8,10 +8,12 @@ pub mod catalog;
 pub mod gui;
 pub mod history;
 pub mod icon;
+pub mod os;
 pub mod recorder;
 pub mod report;
 pub mod tray;
 pub mod usual;
+#[cfg(windows)]
 pub mod win;
 
 use std::path::PathBuf;
@@ -31,7 +33,27 @@ pub fn test_dir() -> Option<PathBuf> {
 
 pub fn data_dir() -> PathBuf {
     test_dir().unwrap_or_else(|| {
-        let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
-        base.join("APM Labs").join("Usual")
+        #[cfg(windows)]
+        {
+            let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
+            base.join("APM Labs").join("Usual")
+        }
+        #[cfg(target_os = "macos")]
+        {
+            let base = std::env::var_os("HOME")
+                .map(PathBuf::from)
+                .map(|h| h.join("Library").join("Application Support"))
+                .unwrap_or_else(std::env::temp_dir);
+            base.join("APM Labs").join("Usual")
+        }
+        #[cfg(target_os = "linux")]
+        {
+            let base = std::env::var_os("XDG_DATA_HOME")
+                .filter(|s| !s.is_empty())
+                .map(PathBuf::from)
+                .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local").join("share")))
+                .unwrap_or_else(std::env::temp_dir);
+            base.join("usual")
+        }
     })
 }

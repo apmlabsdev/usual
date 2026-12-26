@@ -37,8 +37,20 @@ pub fn open_task_manager() {
     execute("taskmgr.exe", "");
 }
 
+pub fn notify(title: &str, body: &str) {
+    crate::tray::notify_balloon(title, body);
+}
+
 const RUN: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 const VALUE: &str = "APM Labs Usual";
+
+pub fn starts_with_os() -> bool {
+    starts_with_windows()
+}
+
+pub fn set_starts_with_os(on: bool) -> Result<(), String> {
+    set_starts_with_windows(on)
+}
 
 pub fn starts_with_windows() -> bool {
     if let Some(dir) = crate::test_dir() {

@@ -81,7 +81,7 @@ impl eframe::App for Driver {
 fn main() {
     assert!(usual::test_dir().is_some(), "set USUAL_DATA_DIR to a test folder first");
     // The window should look as it does while measuring.
-    let _measuring = usual::win::shell::only_one("recorder");
+    let _measuring = usual::os::shell::only_one("recorder");
     let mut a = std::env::args().skip(1);
     let out: std::path::PathBuf = a.next().unwrap().into();
     std::fs::create_dir_all(&out).unwrap();

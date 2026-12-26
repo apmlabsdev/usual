@@ -3,12 +3,12 @@
 use std::collections::HashMap;
 
 use usual::history::{self, Now, Proc, Store, Use, DAY};
-use usual::win::sign::Sign;
+use usual::os::{self, Sign};
 
 fn main() {
     let dir = std::path::PathBuf::from(std::env::args().nth(1).expect("folder"));
     let demo = std::env::args().nth(2).as_deref() == Some("demo");
-    let offset = usual::win::system::local_offset();
+    let offset = os::system::local_offset();
     let t = usual::now() / 60 * 60;
     let mut s = Store::new(dir.clone(), offset);
     let usually: Vec<(&str, Use)> = vec![
@@ -62,7 +62,7 @@ fn main() {
             Proc { sign: Sign::Unsigned, ..p(700, "OldTool.exe", "C:\\Tools\\OldTool.exe", 0, [0.1, 40.0, 0.0, 0.0, 0.0]) },
         ];
         procs.extend((0..34).map(|i| p(200 + i, "chrome.exe", "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", 0, [0.1, 271.0, 0.0, 0.1, 12.0])));
-        history::write(&dir.join("now.json"), &Now { t: usual::now(), total: [97.0, 17000.0, 34.0, 44.0, 2900.0], mem_total: 32600.0, vmem_total: 8188.0, procs }).unwrap();
+        history::write(&dir.join("now.json"), &Now { t: usual::now(), total: [97.0, 17000.0, 34.0, 44.0, 2900.0], mem_total: 32600.0, vmem_total: 8188.0, gpu_available: true, procs }).unwrap();
     }
     for (d, day) in &s.days {
         history::write(&dir.join("days").join(format!("{d}.json")), day).unwrap();

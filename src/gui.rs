@@ -4,18 +4,20 @@ use std::path::PathBuf;
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
-use eframe::egui::{self, pos2, vec2, Align, Color32, FontFamily, FontId, Layout, Margin, Rect, RichText, Rounding, Sense, Stroke, Ui};
-use serde::{Deserialize, Serialize};
+use eframe::egui::{
+    self, pos2, vec2, Align, Color32, FontFamily, FontId, Layout, Margin, Rect, RichText, Rounding, Sense, Stroke, Ui,
+    ViewportCommand,
+};
 
-use crate::history::{self, Now, Store, CPU, GPU, MEM, VMEM};
+use crate::advice::size;
+use crate::history::{Now, Settings, Store, ThemeChoice, ALL, CPU, DAY, GPU, IO, MEM, VMEM};
+use crate::os::{self, shell};
 use crate::recorder::{self, ask};
 use crate::report::{self, Report, Row};
-use crate::advice::size;
-use crate::usual::Range;
-use crate::win::shell;
+use crate::usual::{self, limits, Base, Range, Summary};
 use crate::{catalog, now};
 
-/// Colours for the light and the dark look; Windows decides which one is shown.
+/// Colours for the light and the dark look.
 #[derive(Clone, Copy)]
 struct Pal {
     bg: Color32,
@@ -68,16 +70,10 @@ impl Pal {
     }
 }
 
-#[derive(Default, Serialize, Deserialize)]
-#[serde(default)]
-struct Settings {
-    asked_startup: bool,
-}
-
 pub fn start_recorder() {
     if !shell::is_running("recorder") {
         if let Ok(exe) = std::env::current_exe() {
-            let _ = std::process::Command::new(exe.with_file_name("usual.exe")).arg("--background").spawn();
+            let _ = std::process::Command::new(exe.with_file_name(os::APP_BIN)).arg("--background").spawn();
         }
     }
 }
@@ -96,9 +92,14 @@ pub struct App {
     /// Only this kind of use, or all.
     only: Option<usize>,
     report: Report,
+    base: HashMap<String, Base>,
+    summary: Summary,
     page: Page,
     open: Option<String>,
+    /// Selected metric inside the expanded app's sparkline chart.
+    chart_metric: usize,
     find: String,
+    focus_find: bool,
     all_parts: bool,
     settings: Settings,
     startup: bool,
@@ -113,17 +114,42 @@ pub struct App {
 
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>) -> App {
-        look(&cc.egui_ctx);
         let dir = crate::data_dir();
-        let settings = std::fs::read(dir.join("settings.json")).ok()
-            .and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let settings = Settings::load(&dir);
+        look(&cc.egui_ctx, settings.theme);
         let mut a = App {
-            dir, settings, store: Store::default(), state: Now::default(), range: Range::Now, only: None, report: Report::default(),
-            page: Page::Main, open: None, find: String::new(), all_parts: false, startup: shell::starts_with_windows(),
-            confirm_delete: false, message: None, working: None, checked: None, loaded_minute: -1, icons: HashMap::new(),
+            dir,
+            settings,
+            store: Store::default(),
+            state: Now::default(),
+            range: Range::Now,
+            only: None,
+            report: Report::default(),
+            base: HashMap::new(),
+            summary: Summary::default(),
+            page: Page::Main,
+            open: None,
+            chart_metric: CPU,
+            find: String::new(),
+            focus_find: false,
+            all_parts: false,
+            startup: shell::starts_with_os(),
+            confirm_delete: false,
+            message: None,
+            working: None,
+            checked: None,
+            loaded_minute: -1,
+            icons: HashMap::new(),
         };
         a.refresh();
         a
+    }
+
+    fn has_gpu(&self) -> bool {
+        self.state.gpu_available
+            || self.state.total[GPU] > 0.0
+            || self.state.total[VMEM] > 0.0
+            || self.state.vmem_total > 0.0
     }
 
     /// Every 5 seconds: the latest reading. Once a minute: the history.
@@ -133,14 +159,17 @@ impl App {
         let t = now();
         self.state = Store::read_now(&self.dir).unwrap_or_default();
         if t / 60 != self.loaded_minute {
-            self.store = Store::load(self.dir.clone(), crate::win::system::local_offset(), t);
+            self.store = Store::load(self.dir.clone(), os::system::local_offset(), t);
             self.loaded_minute = t / 60;
         }
         self.recount();
     }
 
     fn recount(&mut self) {
-        self.report = report::report(&self.store, &self.state, self.range, self.only, now());
+        let t = now();
+        self.base = usual::usual(&self.store, t);
+        self.summary = usual::today_summary(&self.store, t);
+        self.report = report::report(&self.store, &self.state, self.range, self.only, t);
     }
 
     fn say(&mut self, r: Result<(), String>, ok: &str) {
@@ -152,17 +181,39 @@ impl App {
     }
 
     fn save_settings(&mut self) {
-        if let Err(e) = history::write(&self.dir.join("settings.json"), &self.settings) {
+        if let Err(e) = self.settings.save(&self.dir) {
             self.say(Err(e.to_string()), "");
         }
     }
 
     fn set_startup(&mut self, on: bool) {
-        let r = shell::set_starts_with_windows(on);
-        self.startup = shell::starts_with_windows();
+        let r = shell::set_starts_with_os(on);
+        self.startup = shell::starts_with_os();
         self.settings.asked_startup = true;
         self.save_settings();
-        self.say(r, if on { "Usual will start with Windows." } else { "Usual will not start with Windows." });
+        let ok = if on {
+            format!("Usual will {}.", os::STARTUP_LABEL.to_lowercase())
+        } else {
+            format!("Usual will not {}.", os::STARTUP_LABEL.to_lowercase())
+        };
+        self.say(r, &ok);
+    }
+
+    /// Picks the most interesting default metric for an expanded app's chart.
+    fn default_chart_metric(&self, r: &Row) -> usize {
+        if let Some(w) = r.what.or(self.only) {
+            return w;
+        }
+        let mut totals = [0f32; 5];
+        for p in self.state.procs.iter().filter(|p| p.key == r.key) {
+            for i in ALL {
+                totals[i] += p.usage[i];
+            }
+        }
+        ALL.into_iter()
+            .filter(|&i| self.has_gpu() || (i != GPU && i != VMEM))
+            .max_by(|&a, &b| (totals[a] / limits::FLOOR[a]).total_cmp(&(totals[b] / limits::FLOOR[b])))
+            .unwrap_or(CPU)
     }
 
     /// Stays in place while the page scrolls.
@@ -189,11 +240,11 @@ impl App {
         }
         card(ui, |ui| {
             let p = pal(ui);
-            ui.label(p.title("Start Usual with Windows?", 14.0));
-            ui.label(p.soft("It can only learn what is usual while it runs. It stays next to the clock and never connects to the internet."));
+            ui.label(p.title(&format!("{}?", os::STARTUP_LABEL), 14.0));
+            ui.label(p.soft("It can only learn what is usual while it runs. It stays quietly in the background and never connects to the internet."));
             ui.add_space(6.0);
             ui.horizontal(|ui| {
-                if main_button(ui, "Start with Windows").clicked() {
+                if main_button(ui, os::STARTUP_LABEL).clicked() {
                     self.set_startup(true);
                 }
                 if ui.button("Not now").clicked() {
@@ -221,16 +272,33 @@ impl App {
         }
         // Above everything that changes, so the buttons never move from under the mouse.
         let ranges = [(Range::Now, "Now"), (Range::Hour, "Last hour"), (Range::Day, "Last 24 hours")];
-        let kinds = [(None, "All"), (Some(CPU), "Processor"), (Some(MEM), "Memory"), (Some(VMEM), "Video memory")];
+        let gpu = self.has_gpu();
+        let kinds: Vec<(Option<usize>, &str)> = if gpu {
+            vec![
+                (None, "All"),
+                (Some(CPU), "Processor"),
+                (Some(MEM), "Memory"),
+                (Some(IO), "Files"),
+                (Some(GPU), "Graphics"),
+                (Some(VMEM), "Video"),
+            ]
+        } else {
+            vec![(None, "All"), (Some(CPU), "Processor"), (Some(MEM), "Memory"), (Some(IO), "Files")]
+        };
         if choice(ui, &mut self.range, &ranges) | choice(ui, &mut self.only, &kinds) {
             self.recount();
         }
         ui.add_space(8.0);
         self.whole_pc(ui);
+
         if !self.report.detail.is_empty() {
             ui.add_space(8.0);
             ui.label(p.soft(&self.report.detail));
+            if self.summary.days_learned < limits::DAYS {
+                self.learning_progress(ui);
+            }
         }
+        self.today_strip(ui);
 
         let unusual = self.report.unusual.clone();
         if !unusual.is_empty() {
@@ -242,8 +310,17 @@ impl App {
         let rest = self.report.rest.clone();
         ui.add_space(18.0);
         ui.allocate_ui_with_layout(vec2(ui.available_width(), 28.0), Layout::right_to_left(Align::Center), |ui| {
-            let l = ui.add(egui::TextEdit::singleline(&mut self.find).hint_text("Find an app").desired_width(150.0).margin(Margin::symmetric(9.0, 5.0)));
+            let l = ui.add(
+                egui::TextEdit::singleline(&mut self.find)
+                    .hint_text("Find an app")
+                    .desired_width(150.0)
+                    .margin(Margin::symmetric(9.0, 5.0)),
+            );
             l.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, "Find an app"));
+            if self.focus_find {
+                l.request_focus();
+                self.focus_find = false;
+            }
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                 let title = match (unusual.is_empty(), self.range, self.only) {
                     (true, _, Some(_)) => "Most first",
@@ -259,8 +336,16 @@ impl App {
         });
         ui.add_space(6.0);
         let find = self.find.trim().to_lowercase();
-        let shown: Vec<Row> = rest.iter().filter(|r| find.is_empty() || r.name.to_lowercase().contains(&find) || r.key.contains(&find)
-            || self.state.procs.iter().any(|p| p.key == r.key && p.name.to_lowercase().contains(&find))).cloned().collect();
+        let shown: Vec<Row> = rest
+            .iter()
+            .filter(|r| {
+                find.is_empty()
+                    || r.name.to_lowercase().contains(&find)
+                    || r.key.contains(&find)
+                    || self.state.procs.iter().any(|p| p.key == r.key && p.name.to_lowercase().contains(&find))
+            })
+            .cloned()
+            .collect();
         if shown.is_empty() {
             let why = match (rest.is_empty(), self.only.is_some() && self.state.t > 0) {
                 (true, true) => "No app uses it.",
@@ -274,7 +359,48 @@ impl App {
         ui.add_space(16.0);
     }
 
-    /// Four small gauges.
+    fn learning_progress(&self, ui: &mut Ui) {
+        let p = pal(ui);
+        ui.add_space(4.0);
+        let frac = ((self.summary.days_learned as f32 + (self.summary.minutes_today as f32 / 120.0).min(0.9))
+            / limits::DAYS as f32)
+            .clamp(0.05, 1.0);
+        let (bar, _) = ui.allocate_exact_size(vec2(ui.available_width(), 5.0), Sense::hover());
+        ui.painter().rect_filled(bar, 2.5, p.track);
+        ui.painter().rect_filled(Rect::from_min_size(bar.min, vec2(bar.width() * frac, 5.0)), 2.5, FILL);
+        if self.summary.total_hours_learned >= 0.5 {
+            ui.add_space(2.0);
+            ui.label(RichText::new(format!("{:.1} hours measured so far.", self.summary.total_hours_learned)).size(12.0).color(p.soft));
+        }
+    }
+
+    /// Compact daily comparison strip when 3+ days are learned and apps shifted today.
+    fn today_strip(&mut self, ui: &mut Ui) {
+        if self.only.is_some() || self.summary.days_learned < limits::DAYS || self.summary.shifts.is_empty() {
+            return;
+        }
+        if self.range != Range::Day && self.report.unusual.is_empty() {
+            // Keep the calm "Nothing unusual found" view clean unless looking at 24h or when shifts are notable.
+            return;
+        }
+        let p = pal(ui);
+        let top: Vec<String> = self
+            .summary
+            .shifts
+            .iter()
+            .take(2)
+            .map(|s| format!("{} ({:.1}× usual {})", report::app_name(&self.store, &s.key), s.ratio, report::metric_name(s.what).to_lowercase()))
+            .collect();
+        ui.add_space(8.0);
+        card(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(p.title("Today vs. earlier days:", 13.0));
+                ui.label(p.soft(&top.join(" · ")));
+            });
+        });
+    }
+
+    /// Interactive whole-PC gauge tiles; clicking one filters the list by that metric.
     fn whole_pc(&mut self, ui: &mut Ui) {
         if self.state.t == 0 {
             return;
@@ -283,34 +409,59 @@ impl App {
         let (u, all, card_mem) = (self.state.total, self.state.mem_total, self.state.vmem_total);
         let of = |total: f32| if total > 0.0 { format!("of {}", size(total)) } else { String::new() };
         let part = |v: f32, total: f32| if total > 0.0 { v / total } else { 0.0 };
-        let tiles = [
-            ("Processor", format!("{:.0}%", u[CPU]), String::new(), u[CPU] / 100.0),
-            ("Memory", size(u[MEM]), of(all), part(u[MEM], all)),
-            ("Graphics", format!("{:.0}%", u[GPU]), String::new(), u[GPU] / 100.0),
-            ("Video memory", size(u[VMEM]), of(card_mem), part(u[VMEM], card_mem)),
+        let io_val = if u[IO] >= 1.0 { format!("{:.0} MB/s", u[IO]) } else { "0 MB/s".into() };
+        let mut tiles = vec![
+            (CPU, "Processor", format!("{:.0}%", u[CPU]), String::new(), u[CPU] / 100.0),
+            (MEM, "Memory", size(u[MEM]), of(all), part(u[MEM], all)),
+            (IO, "Files", io_val, String::new(), (u[IO] / 200.0).clamp(0.0, 1.0)),
         ];
-        ui.columns(4, |c| {
-            for (ui, (name, value, of, full)) in c.iter_mut().zip(tiles) {
-                egui::Frame::none().fill(p.card).rounding(ROUND).inner_margin(Margin::symmetric(9.0, 9.0)).show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.spacing_mut().item_spacing.y = 1.0;
-                    ui.add(egui::Label::new(RichText::new(name).size(12.0).color(p.soft)).truncate());
-                    ui.add(egui::Label::new(p.title(&value, 18.0)).truncate());
-                    ui.add(egui::Label::new(RichText::new(if of.is_empty() { " " } else { &of }).size(12.0).color(p.soft)).truncate());
-                    ui.add_space(5.0);
-                    let (bar, _) = ui.allocate_exact_size(vec2(ui.available_width(), 4.0), Sense::hover());
-                    ui.painter().rect_filled(bar, 2.0, p.track);
-                    let w = bar.width() * full.clamp(0.0, 1.0);
-                    if w >= 1.0 {
-                        ui.painter().rect_filled(Rect::from_min_size(bar.min, vec2(w, 4.0)), 2.0, FILL);
-                    }
-                });
+        if self.has_gpu() {
+            tiles.push((GPU, "Graphics", format!("{:.0}%", u[GPU]), String::new(), u[GPU] / 100.0));
+            tiles.push((VMEM, "Video mem", size(u[VMEM]), of(card_mem), part(u[VMEM], card_mem)));
+        }
+        let mut clicked_metric = None;
+        let cols = tiles.len();
+        ui.columns(cols, |c| {
+            for (ui, (metric, name, value, of, full)) in c.iter_mut().zip(tiles) {
+                let active = self.only == Some(metric);
+                let stroke = if active { Stroke::new(1.5f32, p.blue) } else { Stroke::NONE };
+                let resp = egui::Frame::none()
+                    .fill(p.card)
+                    .stroke(stroke)
+                    .rounding(ROUND)
+                    .inner_margin(Margin::symmetric(9.0, 9.0))
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.spacing_mut().item_spacing.y = 1.0;
+                        ui.add(egui::Label::new(RichText::new(name).size(12.0).color(if active { p.blue } else { p.soft })).truncate());
+                        ui.add(egui::Label::new(p.title(&value, if cols >= 5 { 16.0 } else { 18.0 })).truncate());
+                        ui.add(egui::Label::new(RichText::new(if of.is_empty() { " " } else { &of }).size(12.0).color(p.soft)).truncate());
+                        ui.add_space(5.0);
+                        let (bar, _) = ui.allocate_exact_size(vec2(ui.available_width(), 4.0), Sense::hover());
+                        ui.painter().rect_filled(bar, 2.0, p.track);
+                        let w = bar.width() * full.clamp(0.0, 1.0);
+                        if w >= 1.0 {
+                            ui.painter().rect_filled(Rect::from_min_size(bar.min, vec2(w, 4.0)), 2.0, FILL);
+                        }
+                    })
+                    .response;
+                let hit = ui
+                    .interact(resp.rect, ui.id().with(("gauge", metric)), Sense::click())
+                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                    .on_hover_text(if active { "Click to show all" } else { "Click to filter by this" });
+                if hit.clicked() {
+                    clicked_metric = Some(metric);
+                }
             }
         });
+        if let Some(m) = clicked_metric {
+            self.only = if self.only == Some(m) { None } else { Some(m) };
+            self.recount();
+        }
         if report::is_old(&self.state, now()) {
-            ui.label(p.soft("The whole PC at the last reading."));
+            ui.label(p.soft("The whole computer at the last reading."));
         } else if self.range != Range::Now {
-            ui.label(p.soft("The whole PC right now."));
+            ui.label(p.soft("The whole computer right now."));
         }
     }
 
@@ -333,7 +484,7 @@ impl App {
                     ui.painter().circle_filled(mark, 9.0, p.amber);
                     ui.painter().text(mark, egui::Align2::CENTER_CENTER, "?", semi(13.0), p.card);
                     ui.label(p.body(&format!("{} {}", l.name, l.advice.text)));
-                    ui.label(p.soft(l.advice.todo));
+                    ui.label(p.soft(&l.advice.todo));
                     ui.add_space(5.0);
                     ui.horizontal(|ui| {
                         if ui.button("It's fine").on_hover_text("Do not ask this about it again").clicked() {
@@ -393,8 +544,6 @@ impl App {
         let under = ui.painter().add(egui::Shape::Noop);
         let res = egui::Frame::none().inner_margin(Margin::symmetric(12.0, if big { 9.0 } else { 7.0 })).show(ui, |ui| {
             ui.set_width(ui.available_width());
-            // The numbers go first, from the right; a long name gets the rest and is cut with dots.
-            // In a narrow window "usually" goes under the number, and a long note under both.
             let wide = |s: &str, size: f32| ui.painter().layout_no_wrap(s.into(), FontId::proportional(size), p.text).size().x;
             let stacked = big || (!r.usually.is_empty() && ui.available_width() < 480.0);
             let has_note = big && !r.note.is_empty();
@@ -453,15 +602,137 @@ impl App {
         }
         if hit.clicked() {
             self.all_parts = false;
-            self.open = if open { None } else { Some(r.key.clone()) };
+            if open {
+                self.open = None;
+            } else {
+                self.open = Some(r.key.clone());
+                self.chart_metric = self.default_chart_metric(r);
+            }
         }
         if open {
             self.details(ui, r, big);
         }
     }
 
+    /// Inline minute-by-minute usage timeline with a dashed "usual" reference line.
+    fn chart(&mut self, ui: &mut Ui, key: &str) {
+        let p = pal(ui);
+        let t = now();
+        let metrics: Vec<(usize, &str)> = if self.has_gpu() {
+            vec![(CPU, "CPU"), (MEM, "Memory"), (IO, "Files"), (GPU, "Graphics"), (VMEM, "Video")]
+        } else {
+            vec![(CPU, "CPU"), (MEM, "Memory"), (IO, "Files")]
+        };
+        if !metrics.iter().any(|(m, _)| *m == self.chart_metric) {
+            self.chart_metric = CPU;
+        }
+        let pts = usual::series(&self.store, key, self.chart_metric, self.range, t);
+        if pts.len() < 2 {
+            return;
+        }
+        let what = self.chart_metric;
+        let base = self.base.get(key);
+        let usual_p50 = base.filter(|b| b.p90[what].is_finite()).map(|b| b.p50[what]);
+        let usual_p90 = base.filter(|b| b.p90[what].is_finite()).map(|b| b.p90[what]);
+        let threshold = usual_p90.map(|v| (v * limits::TIMES_USUAL).max(limits::FLOOR[what]));
+
+        let mut max_v = pts.iter().map(|(_, v)| *v).fold(0.0f32, f32::max);
+        if let Some(u) = usual_p90 {
+            max_v = max_v.max(u * 1.2);
+        }
+        let ceiling = max_v.max(limits::FLOOR[what] * 0.5).max(1.0) * 1.15;
+        let t_min = pts.first().unwrap().0;
+        let t_max = pts.last().unwrap().0.max(t_min + 60);
+
+        ui.add_space(6.0);
+        egui::Frame::none()
+            .fill(p.bg)
+            .rounding(8.0)
+            .inner_margin(Margin::symmetric(10.0, 8.0))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 64.0), Sense::hover());
+                let to_pos = |ts: i64, val: f32| {
+                    let x = rect.left() + ((ts - t_min) as f32 / (t_max - t_min) as f32) * rect.width();
+                    let y = rect.bottom() - (val / ceiling).clamp(0.0, 1.0) * rect.height();
+                    pos2(x, y)
+                };
+
+                // Shaded normal band (0..p90) and dashed "usual" line (p50).
+                if let Some(p90) = usual_p90 {
+                    let y90 = rect.bottom() - (p90 / ceiling).clamp(0.0, 1.0) * rect.height();
+                    let band = Rect::from_min_max(pos2(rect.left(), y90), rect.max);
+                    ui.painter().rect_filled(band, 2.0, p.blue.gamma_multiply(0.08));
+                }
+                if let Some(p50) = usual_p50 {
+                    let y50 = rect.bottom() - (p50 / ceiling).clamp(0.0, 1.0) * rect.height();
+                    let mut x = rect.left();
+                    while x < rect.right() {
+                        let x2 = (x + 5.0).min(rect.right());
+                        ui.painter().line_segment([pos2(x, y50), pos2(x2, y50)], Stroke::new(1.0f32, p.soft.gamma_multiply(0.75)));
+                        x += 9.0;
+                    }
+                    ui.painter().text(
+                        pos2(rect.left() + 2.0, (y50 - 3.0).max(rect.top() + 10.0)),
+                        egui::Align2::LEFT_BOTTOM,
+                        "usual",
+                        FontId::proportional(10.5),
+                        p.soft,
+                    );
+                }
+
+                // Series curve: blue normally, amber when above the unusual limit.
+                for w in pts.windows(2) {
+                    let a = to_pos(w[0].0, w[0].1);
+                    let b = to_pos(w[1].0, w[1].1);
+                    let hot = threshold.is_some_and(|lim| w[0].1 > lim || w[1].1 > lim);
+                    let color = if hot { p.amber } else { p.blue };
+                    ui.painter().line_segment([a, b], Stroke::new(2.0f32, color));
+                }
+
+                // Hover crosshair + readout.
+                let mut readout = format!(
+                    "{}–{} · peak {}",
+                    report::clock(t_min, self.store.offset),
+                    report::clock(t_max, self.store.offset),
+                    report::amount(what, max_v)
+                );
+                if let Some(hover) = resp.hover_pos() {
+                    if rect.contains(hover) {
+                        let frac = ((hover.x - rect.left()) / rect.width()).clamp(0.0, 1.0);
+                        let target_t = t_min + (frac * (t_max - t_min) as f32) as i64;
+                        if let Some(&(ts, val)) = pts.iter().min_by_key(|(pt, _)| (pt - target_t).abs()) {
+                            let pt = to_pos(ts, val);
+                            ui.painter().line_segment([pos2(pt.x, rect.top()), pos2(pt.x, rect.bottom())], Stroke::new(1.0f32, p.line));
+                            ui.painter().circle_filled(pt, 3.5, p.blue);
+                            readout = format!("{} · {}", report::clock(ts, self.store.offset), report::amount(what, val));
+                        }
+                    }
+                }
+
+                ui.add_space(5.0);
+                ui.horizontal(|ui| {
+                    for (m, label) in metrics {
+                        let sel = self.chart_metric == m;
+                        let text = if sel {
+                            RichText::new(label).font(semi(11.5)).color(p.blue)
+                        } else {
+                            RichText::new(label).size(11.5).color(p.soft)
+                        };
+                        if ui.add(egui::Label::new(text).sense(Sense::click())).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                            self.chart_metric = m;
+                        }
+                    }
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        ui.label(RichText::new(readout).size(11.5).color(p.soft));
+                    });
+                });
+            });
+    }
+
     fn details(&mut self, ui: &mut Ui, r: &Row, big: bool) {
         let pal = pal(ui);
+        let t = now();
         egui::Frame::none().inner_margin(Margin { left: INDENT, right: 14.0, top: 0.0, bottom: 12.0 }).show(ui, |ui| {
             ui.set_width(ui.available_width());
             match catalog::find(&r.key) {
@@ -484,11 +755,47 @@ impl App {
                     }
                 }
             }
-            let t = now();
+            if let Some(b) = self.base.get(&r.key) {
+                ui.add_space(2.0);
+                ui.label(pal.soft(&format!(
+                    "Usually {}, {} (learned from {} days).",
+                    report::amount(CPU, b.p50[CPU]),
+                    report::amount(MEM, b.p50[MEM]),
+                    b.days
+                )));
+            }
+            self.chart(ui, &r.key);
+
+            let is_muted = self.store.is_muted(&r.key, t);
+            if big || is_muted {
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    if is_muted {
+                        if ui.button("Unmute alerts").clicked() {
+                            let res = self.store.unmute(&r.key, t).map(|_| ()).map_err(|e| e.to_string());
+                            self.say(res, "Usual will watch this app again.");
+                            self.recount();
+                        }
+                    } else {
+                        if ui.button("Snooze 24h").on_hover_text("Hide \"above usual\" for this app for 24 hours").clicked() {
+                            let res = self.store.mute(&r.key, t + DAY, t).map_err(|e| e.to_string());
+                            self.say(res, "Snoozed for 24 hours. Manage in Settings.");
+                            self.recount();
+                        }
+                        if ui.button("Ignore above usual").on_hover_text("Never highlight this app as above usual").clicked() {
+                            let res = self.store.mute(&r.key, 0, t).map_err(|e| e.to_string());
+                            self.say(res, "Muted. You can unmute it in Settings.");
+                            self.recount();
+                        }
+                    }
+                });
+            }
+
             let mut procs: Vec<_> = self.state.procs.iter().filter(|p| p.key == r.key).collect();
             let by = self.only.unwrap_or(MEM);
             procs.sort_by(|a, b| b.usage[by].total_cmp(&a.usage[by]));
             if procs.is_empty() {
+                ui.add_space(4.0);
                 ui.label(pal.soft("Not running now."));
             }
             for (i, p) in procs.iter().enumerate().take(if self.all_parts { usize::MAX } else { 12 }) {
@@ -500,7 +807,7 @@ impl App {
                 if !procs[..i].iter().any(|q| q.path == p.path) {
                     ui.horizontal(|ui| {
                         if p.path.is_empty() {
-                            ui.label(pal.soft("Part of Windows, without a file of its own."));
+                            ui.label(pal.soft(&format!("Part of {}, without a file of its own.", os::OS_NAME)));
                         } else {
                             if ui.button("Show me").clicked() {
                                 shell::show_file(&p.path);
@@ -522,28 +829,108 @@ impl App {
 
     fn settings_page(&mut self, ui: &mut Ui) {
         let p = pal(ui);
+        let t = now();
         card(ui, |ui| {
             ui.allocate_ui_with_layout(vec2(ui.available_width(), 26.0), Layout::right_to_left(Align::Center), |ui| {
                 let mut on = self.startup;
-                if switch(ui, &mut on, "Start with Windows") {
+                if switch(ui, &mut on, os::STARTUP_LABEL) {
                     self.set_startup(on);
                 }
-                ui.with_layout(Layout::left_to_right(Align::Center), |ui| ui.label(p.body("Start with Windows")));
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| ui.label(p.body(os::STARTUP_LABEL)));
             });
         });
         footer(ui, "Usual can only learn while it runs.");
 
-        heading(ui, "\"It's fine\" answers");
+        heading(ui, "Appearance");
+        let themes = [(ThemeChoice::System, "System"), (ThemeChoice::Light, "Light"), (ThemeChoice::Dark, "Dark")];
+        if choice(ui, &mut self.settings.theme, &themes) {
+            apply_theme(ui.ctx(), self.settings.theme);
+            self.save_settings();
+        }
+
+        heading(ui, "Notifications");
         card(ui, |ui| {
-            let n = self.store.answers().len();
-            ui.label(p.body(&match n { 0 => "None yet.".into(), 1 => "1 question is silenced.".into(), n => format!("{n} questions are silenced.") }));
-            if n > 0 {
-                ui.add_space(4.0);
-                if ui.button("Take back the last one").clicked() {
-                    let r = self.store.unanswer().map(|_| ()).map_err(|e| e.to_string());
-                    self.say(r, "Taken back.");
-                    self.recount();
+            ui.allocate_ui_with_layout(vec2(ui.available_width(), 26.0), Layout::right_to_left(Align::Center), |ui| {
+                let mut on = self.settings.notify;
+                if switch(ui, &mut on, "Notify when something stays unusual") {
+                    self.settings.notify = on;
+                    self.save_settings();
+                    self.say(Ok(()), if on { "Notifications turned on." } else { "Notifications turned off." });
                 }
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| ui.label(p.body("Notify when something stays unusual")));
+            });
+        });
+        footer(ui, "At most one notice per app every 4 hours. Off by default.");
+
+        heading(ui, "Snoozed and muted apps");
+        let mutes = self.store.mutes(t);
+        card(ui, |ui| {
+            if mutes.is_empty() {
+                ui.label(p.body("None."));
+            } else {
+                for (i, m) in mutes.iter().enumerate() {
+                    if i > 0 {
+                        separator(ui, 0.0);
+                    }
+                    ui.allocate_ui_with_layout(vec2(ui.available_width(), 28.0), Layout::right_to_left(Align::Center), |ui| {
+                        if ui.button("Unmute").clicked() {
+                            let r = self.store.unmute(&m.key, t).map(|_| ()).map_err(|e| e.to_string());
+                            self.say(r, "Unmuted.");
+                            self.recount();
+                        }
+                        ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                            let name = report::app_name(&self.store, &m.key);
+                            let when = if m.until == 0 {
+                                "muted".into()
+                            } else {
+                                format!("for {}", report::ago((m.until - t).max(0)))
+                            };
+                            ui.label(p.body(&name));
+                            ui.label(p.soft(&when));
+                        });
+                    });
+                }
+            }
+        });
+
+        heading(ui, "\"It's fine\" answers");
+        let answers = self.store.answers();
+        card(ui, |ui| {
+            if answers.is_empty() {
+                ui.label(p.body("None yet."));
+            } else {
+                for (i, a) in answers.iter().enumerate() {
+                    if i > 0 {
+                        separator(ui, 0.0);
+                    }
+                    ui.allocate_ui_with_layout(vec2(ui.available_width(), 30.0), Layout::right_to_left(Align::Center), |ui| {
+                        if ui.button("Ask again").clicked() {
+                            let r = self.store.unanswer_one(&a.about, &a.reason).map(|_| ()).map_err(|e| e.to_string());
+                            self.say(r, "Taken back.");
+                            self.recount();
+                        }
+                        ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                            let label = if let Some((path, _)) = a.about.split_once('|') {
+                                os::path_file_name(path).unwrap_or(path).to_string()
+                            } else {
+                                report::app_name(&self.store, &a.about)
+                            };
+                            ui.add(egui::Label::new(p.body(&label)).truncate());
+                            ui.add(egui::Label::new(p.soft(report::reason_label(&a.reason))).truncate());
+                        });
+                    });
+                }
+            }
+        });
+
+        heading(ui, "Share a report");
+        card(ui, |ui| {
+            ui.label(p.body("Copy a plain summary of what is using your computer right now, with no file paths or folder names."));
+            ui.add_space(4.0);
+            if ui.button("Copy plain report").clicked() {
+                let text = report::plain_export(&self.store, &self.state, self.range, t);
+                ui.output_mut(|o| o.copied_text = text);
+                self.say(Ok(()), "Copied plain report to clipboard.");
             }
         });
 
@@ -571,20 +958,24 @@ impl App {
                 self.confirm_delete = true;
             }
         });
-        footer(ui, "No window titles, no commands, no internet addresses. It stays on this PC.");
+        footer(ui, "No window titles, no commands, no internet addresses. It stays on this computer.");
 
         heading(ui, "Need to close something?");
         card(ui, |ui| {
-            ui.label(p.body("Usual only shows and explains. Close apps from their own menu or in Task Manager."));
+            ui.label(p.body(&format!("Usual only shows and explains. Close apps from their own menu or in {}.", os::TASK_MANAGER_NAME)));
             ui.add_space(4.0);
-            if ui.button("Open Task Manager").clicked() {
+            if ui.button(format!("Open {}", os::TASK_MANAGER_NAME)).clicked() {
                 shell::open_task_manager();
             }
         });
 
         heading(ui, "About");
         card(ui, |ui| {
-            ui.label(p.body(&format!("Usual {}. Free and open source. It never connects to the internet, so it cannot update itself.", env!("CARGO_PKG_VERSION"))));
+            ui.label(p.body(&format!(
+                "Usual {} ({}). Free and open source. It never connects to the internet, so it cannot update itself.",
+                env!("CARGO_PKG_VERSION"),
+                os::OS_NAME
+            )));
             ui.horizontal(|ui| {
                 if ui.link("Project on GitHub").on_hover_text("Opens github.com in your browser").clicked() {
                     shell::open_page("https://github.com/apmlabsdev/usual");
@@ -692,21 +1083,70 @@ fn switch(ui: &mut Ui, on: &mut bool, name: &str) -> bool {
     hit.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
 }
 
-fn look(ctx: &egui::Context) {
-    // The font Windows itself uses, when it is there.
-    let win = std::env::var("WINDIR").unwrap_or_else(|_| "C:\\Windows".into());
-    let mut f = egui::FontDefinitions::default();
-    let mut names = f.families[&FontFamily::Proportional].clone();
-    for (name, file) in [("segoe", "segoeui.ttf"), ("segoe semibold", "seguisb.ttf")] {
-        if let Ok(b) = std::fs::read(format!("{win}\\Fonts\\{file}")) {
-            f.font_data.insert(name.into(), egui::FontData::from_owned(b));
-            names.insert(0, name.into());
-        }
-        let family = if name == "segoe" { FontFamily::Proportional } else { FontFamily::Name("semi".into()) };
-        f.families.insert(family, names.clone());
+fn apply_theme(ctx: &egui::Context, choice: ThemeChoice) {
+    ctx.set_theme(match choice {
+        ThemeChoice::System => egui::ThemePreference::System,
+        ThemeChoice::Light => egui::ThemePreference::Light,
+        ThemeChoice::Dark => egui::ThemePreference::Dark,
+    });
+}
+
+fn load_system_fonts(f: &mut egui::FontDefinitions) {
+    let mut regular_paths: Vec<PathBuf> = Vec::new();
+    let mut semi_paths: Vec<PathBuf> = Vec::new();
+
+    #[cfg(windows)]
+    {
+        let win = std::env::var("WINDIR").unwrap_or_else(|_| "C:\\Windows".into());
+        regular_paths.push(PathBuf::from(format!("{win}\\Fonts\\segoeui.ttf")));
+        semi_paths.push(PathBuf::from(format!("{win}\\Fonts\\seguisb.ttf")));
     }
+    #[cfg(target_os = "macos")]
+    {
+        regular_paths.push(PathBuf::from("/System/Library/Fonts/SFNS.ttf"));
+        regular_paths.push(PathBuf::from("/System/Library/Fonts/Supplemental/Arial.ttf"));
+        semi_paths.push(PathBuf::from("/System/Library/Fonts/Supplemental/Arial Bold.ttf"));
+    }
+    #[cfg(target_os = "linux")]
+    {
+        for p in [
+            "/usr/share/fonts/truetype/ubuntu/Ubuntu-R.ttf",
+            "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+            "/usr/share/fonts/noto/NotoSans-Regular.ttf",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+            "/usr/share/fonts/TTF/DejaVuSans.ttf",
+        ] {
+            regular_paths.push(PathBuf::from(p));
+        }
+        for p in [
+            "/usr/share/fonts/truetype/ubuntu/Ubuntu-B.ttf",
+            "/usr/share/fonts/truetype/noto/NotoSans-SemiBold.ttf",
+            "/usr/share/fonts/noto/NotoSans-SemiBold.ttf",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+            "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf",
+        ] {
+            semi_paths.push(PathBuf::from(p));
+        }
+    }
+
+    let mut names = f.families[&FontFamily::Proportional].clone();
+    if let Some(bytes) = regular_paths.into_iter().find_map(|p| std::fs::read(p).ok()) {
+        f.font_data.insert("sys-regular".into(), egui::FontData::from_owned(bytes));
+        names.insert(0, "sys-regular".into());
+    }
+    f.families.insert(FontFamily::Proportional, names.clone());
+    if let Some(bytes) = semi_paths.into_iter().find_map(|p| std::fs::read(p).ok()) {
+        f.font_data.insert("sys-semi".into(), egui::FontData::from_owned(bytes));
+        names.insert(0, "sys-semi".into());
+    }
+    f.families.insert(FontFamily::Name("semi".into()), names);
+}
+
+fn look(ctx: &egui::Context, theme_choice: ThemeChoice) {
+    let mut f = egui::FontDefinitions::default();
+    load_system_fonts(&mut f);
     ctx.set_fonts(f);
-    ctx.set_theme(egui::ThemePreference::System);
+    apply_theme(ctx, theme_choice);
     for (theme, p) in [(egui::Theme::Light, LIGHT), (egui::Theme::Dark, DARK)] {
         ctx.style_mut_of(theme, |s| {
             s.text_styles.insert(egui::TextStyle::Body, FontId::proportional(14.0));
@@ -743,6 +1183,35 @@ impl eframe::App for App {
     }
 
     fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
+        // Cross-platform focus request when a second launch tries to bring us to the front.
+        let focus_file = self.dir.join(ask::FOCUS);
+        if focus_file.exists() {
+            let _ = std::fs::remove_file(&focus_file);
+            ctx.send_viewport_cmd(ViewportCommand::Minimized(false));
+            ctx.send_viewport_cmd(ViewportCommand::Focus);
+        }
+
+        // Keyboard shortcuts: Ctrl/Cmd+F search, Esc dismiss, R refresh.
+        if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::F)) {
+            self.page = Page::Main;
+            self.focus_find = true;
+        }
+        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            if !self.find.is_empty() {
+                self.find.clear();
+            } else if self.open.is_some() {
+                self.open = None;
+            } else if self.page == Page::Settings {
+                self.page = Page::Main;
+                self.confirm_delete = false;
+            }
+        }
+        if !ctx.wants_keyboard_input() && ctx.input(|i| i.key_pressed(egui::Key::R)) {
+            self.loaded_minute = -1;
+            self.refresh();
+            self.say(Ok(()), "Refreshed.");
+        }
+
         if self.checked.is_none_or(|t| t.elapsed() >= recorder::EVERY) {
             self.refresh();
         }
@@ -786,7 +1255,10 @@ pub const TITLE: &str = "Usual";
 
 pub fn options() -> eframe::NativeOptions {
     eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_title(TITLE).with_inner_size([680.0, 760.0]).with_min_inner_size([460.0, 400.0])
+        viewport: egui::ViewportBuilder::default()
+            .with_title(TITLE)
+            .with_inner_size([680.0, 760.0])
+            .with_min_inner_size([460.0, 400.0])
             .with_icon(egui::IconData { rgba: crate::icon::rgba(64, false), width: 64, height: 64 }),
         ..Default::default()
     }
@@ -795,13 +1267,20 @@ pub fn options() -> eframe::NativeOptions {
 /// Opens the window, or brings the open one to the front.
 pub fn run() {
     let Some(_only) = shell::only_one("window") else {
-        use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowW, SetForegroundWindow, ShowWindow, SW_RESTORE};
-        unsafe {
-            let h = FindWindowW(std::ptr::null(), crate::win::wide(TITLE).as_ptr());
-            if !h.is_null() {
-                ShowWindow(h, SW_RESTORE);
-                SetForegroundWindow(h);
+        #[cfg(windows)]
+        {
+            use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowW, SetForegroundWindow, ShowWindow, SW_RESTORE};
+            unsafe {
+                let h = FindWindowW(std::ptr::null(), crate::win::wide(TITLE).as_ptr());
+                if !h.is_null() {
+                    ShowWindow(h, SW_RESTORE);
+                    SetForegroundWindow(h);
+                }
             }
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = recorder::leave(&crate::data_dir(), ask::FOCUS);
         }
         return;
     };

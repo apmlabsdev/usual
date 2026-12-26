@@ -1,13 +1,15 @@
 ---
 name: usual
-description: Drive the Usual app from a terminal with usual-ctl (state, apps above usual, "worth a look", history, start/stop) instead of clicking.
+description: Drive the Usual app from a terminal with usual-ctl (state, apps above usual, "worth a look", history, summary, mutes, export, start/stop) instead of clicking.
 ---
-`cargo build --release`, then `target/release/usual-ctl.exe <command>`, or a script on standard input, one command per line. It reads the app's files; there is no port.
+`cargo build --release`, then `target/release/usual-ctl <command>` (`usual-ctl.exe` on Windows), or a script on standard input, one command per line. It reads the app's files; there is no port.
 
 Always set `USUAL_DATA_DIR` to a test folder first, so the person's real history and startup switch stay untouched.
 
-- `state`, `apps [now|hour|day] [cpu|memory|video] [count]`, `look`, `app <name>`, `describe <name>`
-- `fine <number from look>`, `unfine`, `startup [on|off]`, `clear yes`
+- `state [--json]`, `apps [now|hour|day] [cpu|memory|files|gpu|video] [count] [--json]`, `look [--json]`, `app <name> [--json]`, `describe <name>`
+- `history <name|pc> [cpu|memory|files|gpu|video] [hour|day] [--json]`, `summary [--json]`, `export [now|hour|day] [--json]`
+- `fine <number from look>`, `unfine`, `mute <name> [hours]`, `unmute <name>`, `mutes`
+- `startup [on|off]`, `notify [on|off]`, `theme [system|light|dark]`, `clear yes`
 - `start`, `stop`, `open`, `wait <seconds>`, `help`
 - exit code: 0 done, 1 stopped at an error, 2 nothing measured yet
 

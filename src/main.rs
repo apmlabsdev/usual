@@ -1,6 +1,6 @@
-#![windows_subsystem = "windows"]
+#![cfg_attr(windows, windows_subsystem = "windows")]
 //! `usual`               opens the window, and starts measuring if nothing measures yet
-//! `usual --background`  measures, with an icon next to the clock
+//! `usual --background`  measures in the background (with a tray icon on Windows)
 //! `usual --window`      only the window
 
 fn main() {
