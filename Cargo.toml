@@ -1,6 +1,6 @@
 [package]
 name = "usual"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2021"
 authors = ["APM Labs"]
 description = "Shows which apps use more of your computer than they usually do. Works offline."
