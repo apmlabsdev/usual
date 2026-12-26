@@ -49,7 +49,7 @@ It also asks about things that look odd or forgotten: *"Node.js has been running
 2. Start `usual.exe`. No installer, no admin rights, no account.
 3. Give it time. **The comparison starts after 3 earlier days with data.** Until then you see what each app uses.
 
-The app is not signed yet, so Windows may warn you: choose **More info**, then **Run anyway**. The zip is built by GitHub from this code, and you can check that:
+The app is not signed yet, so Windows may say the publisher is unknown. You can check the file before you open it. The zip is built by GitHub from this code, and this command confirms it:
 
 ```
 gh attestation verify usual-windows-x64.zip --repo apmlabsdev/usual
