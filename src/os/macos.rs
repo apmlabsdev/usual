@@ -368,7 +368,7 @@ pub mod sign {
         if path.is_empty() || !Path::new(path).exists() {
             return Sign::Unknown;
         }
-        let Ok(verify) = Command::new("/usr/bin/codesign").args(["--verify", "--no-strict", "--quiet", path]).output() else {
+        let Ok(verify) = Command::new("/usr/bin/codesign").args(["--verify", path]).output() else {
             return Sign::Unknown;
         };
         if !verify.status.success() {
