@@ -40,7 +40,7 @@ jobs:
         run: rustup target add x86_64-apple-darwin
       - name: Test the release build
         if: matrix.target != 'x86_64-apple-darwin'
-        run: cargo test --release --locked
+        run: cargo test --release --locked --target ${{ matrix.target }}
       - name: Build
         run: cargo build --release --locked --bins --target ${{ matrix.target }}
       - name: Package Windows
@@ -83,4 +83,4 @@ jobs:
           cd dist
           sha256sum usual-* > SHA256SUMS.txt
       - name: Draft, a person publishes it
-        run: gh release create "$GITHUB_REF_NAME" dist/usual-* dist/SHA256SUMS.txt --draft --verify-tag --title "Usual ${GITHUB_REF_NAME#v}" --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" dist/usual-* dist/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "Usual ${GITHUB_REF_NAME#v}" --generate-notes
