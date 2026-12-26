@@ -59,6 +59,8 @@ The binaries are not notarized/signed yet, so your OS may warn on first launch. 
 gh attestation verify <archive> --repo apmlabsdev/usual
 ```
 
+To update, download the new archive and run the new binary (or replace the old one). Your history, baselines, settings, and "It's fine" answers live in your local data folder and are preserved automatically — if an older version is still running, the new one asks it to save and takes over cleanly.
+
 To remove Usual, turn off startup and press **Delete history** in Settings, stop measuring (`usual-ctl stop` or Quit from the tray icon), then delete the folder.
 
 ## It never connects to the internet

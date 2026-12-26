@@ -52,6 +52,34 @@ pub fn set_starts_with_os(on: bool) -> Result<(), String> {
     set_starts_with_windows(on)
 }
 
+/// If startup is already enabled, refreshes the saved path when the user upgrades in a new folder.
+pub fn sync_startup_path() {
+    if crate::test_dir().is_some() || !starts_with_windows() {
+        return;
+    }
+    let Ok(exe) = std::env::current_exe().map(|e| e.with_file_name("usual.exe")) else { return };
+    let want = format!("\"{}\" --background", exe.display());
+    let mut buf = [0u16; 1024];
+    let mut size = (buf.len() * 2) as u32;
+    let ok = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            wide(RUN).as_ptr(),
+            wide(VALUE).as_ptr(),
+            RRF_RT_REG_SZ,
+            null_mut(),
+            buf.as_mut_ptr() as *mut _,
+            &mut size,
+        ) == 0
+    };
+    if ok {
+        let cur = unsafe { super::from_wide_ptr(buf.as_ptr()) };
+        if !cur.eq_ignore_ascii_case(&want) {
+            let _ = set_starts_with_windows(true);
+        }
+    }
+}
+
 pub fn starts_with_windows() -> bool {
     if let Some(dir) = crate::test_dir() {
         return dir.join("startup-on").exists();

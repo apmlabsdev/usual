@@ -242,6 +242,7 @@ impl Recorder {
         let io_total = procs.iter().map(|p| p.usage[IO]).sum();
         self.now = Now {
             t,
+            version: env!("CARGO_PKG_VERSION").into(),
             total: [
                 if compare { (100.0 - idle / all_time * 100.0).clamp(0.0, 100.0) } else { 0.0 },
                 used as f32 / MB,

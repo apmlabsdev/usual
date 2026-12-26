@@ -163,6 +163,8 @@ pub struct Proc {
 #[serde(default)]
 pub struct Now {
     pub t: i64,
+    /// Recorder version that wrote this file; empty for versions before 0.2.1.
+    pub version: String,
     #[serde(deserialize_with = "padded")]
     pub total: Use,
     pub mem_total: f32,
@@ -171,6 +173,15 @@ pub struct Now {
     /// True when this computer exposes graphics counters.
     pub gpu_available: bool,
     pub procs: Vec<Proc>,
+}
+
+/// True when `running` is an older semantic version than `ours` (empty = pre-0.2.1).
+pub fn is_older_version(running: &str, ours: &str) -> bool {
+    let parse = |s: &str| -> (u32, u32, u32) {
+        let mut p = s.trim_start_matches('v').split('.').filter_map(|x| x.parse().ok());
+        (p.next().unwrap_or(0), p.next().unwrap_or(0), p.next().unwrap_or(0))
+    };
+    parse(running) < parse(ours)
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -544,6 +555,51 @@ pub mod tests {
         let l = Store::load(dir.clone(), 0, 1_800_000_001);
         assert!(l.minutes.is_empty() && l.days.is_empty() && l.seen.is_empty() && l.answers().is_empty());
         assert!(dir.join("notes.txt").exists());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn preserves_all_v010_history_and_settings_on_upgrade() {
+        let dir = tmp("v010-upgrade");
+        fs::create_dir_all(dir.join("days")).unwrap();
+        fs::create_dir_all(dir.join("minutes")).unwrap();
+        // Exact v0.1.0 file shapes (no gpu_available, no version, no notify/theme, no muted.json).
+        let now = 1_800_000_000i64;
+        let today = now.div_euclid(DAY);
+        for d in 1..=3 {
+            fs::write(
+                dir.join("days").join(format!("{}.json", today - d)),
+                r#"{"onedrive.exe":{"levels":[{"20":60},{"45":60},{},{"0":60},{"0":60}]}}"#,
+            )
+            .unwrap();
+        }
+        fs::write(
+            dir.join("minutes").join(format!("{today}.jsonl")),
+            format!("{{\"t\":{},\"total\":[50.0,8000.0,1.0,0.0,0.0],\"apps\":{{\"onedrive.exe\":[25.0,300.0,0.0,0.0,0.0]}}}}\n", now - 60),
+        )
+        .unwrap();
+        fs::write(dir.join("seen.json"), r#"{"onedrive.exe":{"first":1799000000,"last":1799999940,"front":0,"label":"OneDrive"}}"#).unwrap();
+        fs::write(dir.join("answers.json"), r#"[{"about":"node.exe","reason":"long-running","t":1799900000}]"#).unwrap();
+        fs::write(dir.join("settings.json"), r#"{"asked_startup":true}"#).unwrap();
+        fs::write(dir.join("now.json"), format!(r#"{{"t":{now},"total":[50.0,8000.0,1.0,0.0,0.0],"mem_total":16000.0,"vmem_total":0.0,"procs":[]}}"#)).unwrap();
+
+        let store = Store::load(dir.clone(), 0, now);
+        assert_eq!(store.days.len(), 3);
+        assert_eq!(store.minutes.len(), 1);
+        assert_eq!(store.seen["onedrive.exe"].label, "OneDrive");
+        assert_eq!(store.answers().len(), 1);
+        assert!(store.mutes(now).is_empty());
+
+        let settings = Settings::load(&dir);
+        assert!(settings.asked_startup && !settings.notify && settings.theme == ThemeChoice::System);
+
+        let cur = Store::read_now(&dir).unwrap();
+        assert_eq!(cur.version, "");
+        assert!(is_older_version(&cur.version, "0.2.1"));
+        assert!(is_older_version("0.1.0", "0.2.1"));
+        assert!(!is_older_version("0.2.1", "0.2.1"));
+        assert!(!is_older_version("0.3.0", "0.2.1"));
+
         fs::remove_dir_all(dir).unwrap();
     }
 }

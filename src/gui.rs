@@ -10,7 +10,7 @@ use eframe::egui::{
 };
 
 use crate::advice::size;
-use crate::history::{Now, Settings, Store, ThemeChoice, ALL, CPU, DAY, GPU, IO, MEM, VMEM};
+use crate::history::{self, Now, Settings, Store, ThemeChoice, ALL, CPU, DAY, GPU, IO, MEM, VMEM};
 use crate::os::{self, shell};
 use crate::recorder::{self, ask};
 use crate::report::{self, Report, Row};
@@ -71,6 +71,23 @@ impl Pal {
 }
 
 pub fn start_recorder() {
+    shell::sync_startup_path();
+    let dir = crate::data_dir();
+    if shell::is_running("recorder") {
+        // Hand off cleanly if an older version's recorder is still running, saving its history first.
+        let older = Store::read_now(&dir)
+            .is_some_and(|n| n.t > 0 && history::is_older_version(&n.version, env!("CARGO_PKG_VERSION")));
+        if !older {
+            return;
+        }
+        let _ = recorder::leave(&dir, ask::STOP);
+        for _ in 0..40 {
+            if !shell::is_running("recorder") {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
     if !shell::is_running("recorder") {
         if let Ok(exe) = std::env::current_exe() {
             let _ = std::process::Command::new(exe.with_file_name(os::APP_BIN)).arg("--background").spawn();

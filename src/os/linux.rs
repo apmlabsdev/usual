@@ -540,4 +540,17 @@ pub mod shell {
     pub fn icon(_path: &str) -> Option<Vec<u8>> {
         None
     }
+
+    /// If login startup is already enabled, refreshes the autostart `.desktop` path after moving/upgrading.
+    pub fn sync_startup_path() {
+        if crate::test_dir().is_some() {
+            return;
+        }
+        let Some(path) = autostart_file() else { return };
+        let Ok(cur) = fs::read_to_string(&path) else { return };
+        let Ok(exe) = std::env::current_exe().map(|e| e.with_file_name(crate::os::APP_BIN)) else { return };
+        if !cur.contains(&exe.to_string_lossy().to_string()) {
+            let _ = set_starts_with_os(true);
+        }
+    }
 }
