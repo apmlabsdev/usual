@@ -2,10 +2,18 @@ name: release
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to build (e.g. v0.2.0)"
+        required: true
+        type: string
 permissions:
   contents: write
   id-token: write
   attestations: write
+env:
+  RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
 jobs:
   build:
     strategy:
@@ -15,31 +23,33 @@ jobs:
           - os: windows-latest
             target: x86_64-pc-windows-msvc
             artifact: usual-windows-x64.zip
-          - os: macos-latest
-            target: aarch64-apple-darwin
-            artifact: usual-macos-arm64.tar.gz
-          - os: macos-latest
+          - os: macos-15-intel
             target: x86_64-apple-darwin
             artifact: usual-macos-x64.tar.gz
+          - os: macos-15-intel
+            target: aarch64-apple-darwin
+            artifact: usual-macos-arm64.tar.gz
           - os: ubuntu-latest
             target: x86_64-unknown-linux-gnu
             artifact: usual-linux-x64.tar.gz
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.RELEASE_TAG }}
       - name: The tag is the version in Cargo.toml
         shell: bash
-        run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+        run: grep -qx "version = \"${RELEASE_TAG#v}\"" Cargo.toml
       - name: Linux build libraries
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends pkg-config libxkbcommon-dev libwayland-dev libx11-dev libxcursor-dev libxi-dev libxrandr-dev libgl1-mesa-dev libegl1-mesa-dev
       - name: Install Rust target
-        if: matrix.target == 'x86_64-apple-darwin'
-        run: rustup target add x86_64-apple-darwin
+        if: matrix.target == 'aarch64-apple-darwin'
+        run: rustup target add aarch64-apple-darwin
       - name: Test the release build
-        if: matrix.target != 'x86_64-apple-darwin'
+        if: matrix.target != 'aarch64-apple-darwin'
         run: cargo test --release --locked --target ${{ matrix.target }}
       - name: Build
         run: cargo build --release --locked --bins --target ${{ matrix.target }}
@@ -83,4 +93,4 @@ jobs:
           cd dist
           sha256sum usual-* > SHA256SUMS.txt
       - name: Draft, a person publishes it
-        run: gh release create "$GITHUB_REF_NAME" dist/usual-* dist/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "Usual ${GITHUB_REF_NAME#v}" --generate-notes
+        run: gh release create "$RELEASE_TAG" dist/usual-* dist/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "Usual ${RELEASE_TAG#v}" --generate-notes
