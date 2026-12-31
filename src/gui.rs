@@ -747,6 +747,73 @@ impl App {
             });
     }
 
+    /// 14 small bars, one per saved day, for the chart's current metric.
+    fn daily_bars(&self, ui: &mut Ui, key: &str) {
+        let p = pal(ui);
+        let what = self.chart_metric;
+        let days = usual::daily(&self.store, key, what, now());
+        if days.iter().all(|(_, v)| v.is_none()) {
+            return;
+        }
+        ui.add_space(4.0);
+        egui::Frame::none()
+            .fill(p.bg)
+            .rounding(8.0)
+            .inner_margin(Margin::symmetric(10.0, 8.0))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::hover());
+                let max = days
+                    .iter()
+                    .filter_map(|(_, v)| *v)
+                    .fold(0.0f32, f32::max)
+                    .max(limits::FLOOR[what] * 0.5)
+                    .max(1.0);
+                let gap = 3.0;
+                let w = ((rect.width() - gap * (days.len() as f32 - 1.0)) / days.len() as f32).max(2.0);
+                let hovered = resp.hover_pos().and_then(|pos| {
+                    if !rect.contains(pos) {
+                        return None;
+                    }
+                    let i = ((pos.x - rect.left()) / (w + gap)).floor().max(0.0) as usize;
+                    (i < days.len()).then_some(i)
+                });
+                for (i, (_, v)) in days.iter().enumerate() {
+                    let x = rect.left() + i as f32 * (w + gap);
+                    let today = i + 1 == days.len();
+                    match v {
+                        Some(v) => {
+                            let h = ((v / max).clamp(0.0, 1.0) * rect.height()).max(2.0);
+                            let color = if hovered == Some(i) || today { p.blue } else { p.blue.gamma_multiply(0.45) };
+                            let bar = Rect::from_min_max(pos2(x, rect.bottom() - h), pos2(x + w, rect.bottom()));
+                            ui.painter().rect_filled(bar, 2.0, color);
+                        }
+                        None => {
+                            let bar = Rect::from_min_max(pos2(x, rect.bottom() - 2.0), pos2(x + w, rect.bottom()));
+                            ui.painter().rect_filled(bar, 1.0, p.track);
+                        }
+                    }
+                }
+                let caption = match hovered {
+                    Some(i) => {
+                        let ago = days.len() - 1 - i;
+                        let when = match ago {
+                            0 => "Today".to_string(),
+                            1 => "Yesterday".to_string(),
+                            n => format!("{n} days ago"),
+                        };
+                        match days[i].1 {
+                            Some(v) => format!("{when}: {}", report::amount(what, v)),
+                            None => format!("{when}: no data"),
+                        }
+                    }
+                    None => "Each day's usual level, last 14 days".into(),
+                };
+                ui.add_space(2.0);
+                ui.label(RichText::new(caption).size(11.5).color(p.soft));
+            });
+    }
+
     fn details(&mut self, ui: &mut Ui, r: &Row, big: bool) {
         let pal = pal(ui);
         let t = now();
@@ -782,6 +849,7 @@ impl App {
                 )));
             }
             self.chart(ui, &r.key);
+            self.daily_bars(ui, &r.key);
 
             let is_muted = self.store.is_muted(&r.key, t);
             if big || is_muted {

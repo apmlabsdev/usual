@@ -206,6 +206,18 @@ pub fn series(store: &Store, key: &str, what: usize, range: Range, now: i64) -> 
         .collect()
 }
 
+/// One median value per day for the last `KEEP_DAYS` days, oldest first. `None` when the app
+/// had no record that day. Today's value is partial while the day goes on.
+pub fn daily(store: &Store, key: &str, what: usize, now: i64) -> Vec<(i64, Option<f32>)> {
+    let today = store.day_of(now);
+    (today - crate::history::KEEP_DAYS + 1..=today)
+        .map(|day| {
+            let v = store.days.get(&day).and_then(|d| d.get(key)).map(|a| a.levels[what].quantile(0.5));
+            (day, v)
+        })
+        .collect()
+}
+
 /// Unicode block sparkline for terminal output (`▁▂▃▄▅▆▇█`), downsampled to at most `width` buckets.
 pub fn sparkline(values: &[f32], width: usize) -> String {
     const BARS: [char; 8] = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
@@ -414,6 +426,31 @@ pub mod tests {
         let mut s = past(3, &[("premiere.exe", [85.0, 4000.0, 0.0, 0.0, 0.0])]);
         recent(&mut s, 10, 60.0, &[("premiere.exe", [55.0, 4000.0, 0.0, 0.0, 0.0])]);
         assert!(slowed(&s, &b, Range::Now, NOW).is_none());
+    }
+
+    #[test]
+    fn daily_bars_show_each_of_the_last_14_days() {
+        let mut s = past(3, &[("chrome.exe", [2.0, 2000.0, 0.0, 0.0, 0.0])]);
+        let today = s.day_of(NOW);
+        let near = |v: Option<f32>, want: f32| {
+            let v = v.expect("has a value");
+            assert!((v - want).abs() <= want * 0.15, "{v} is not near {want}");
+        };
+        let d = daily(&s, "chrome.exe", CPU, NOW);
+        assert_eq!(d.len(), 14);
+        assert_eq!(d.first().unwrap().0, today - 13);
+        assert_eq!(d.last().unwrap().0, today);
+        assert_eq!(d[9].1, None);
+        for i in 10..13 {
+            near(d[i].1, 2.0);
+        }
+        assert_eq!(d[13].1, None);
+        near(daily(&s, "chrome.exe", crate::history::MEM, NOW)[12].1, 2000.0);
+        assert!(daily(&s, "absent.exe", CPU, NOW).iter().all(|(_, v)| v.is_none()));
+        // Today's partial day shows up too.
+        let today_apps = HashMap::from([("chrome.exe".to_string(), [7.0, 2000.0, 0.0, 0.0, 0.0])]);
+        s.add_minute(NOW - 60, [20.0, 8000.0, 0.0, 0.0, 0.0], &today_apps);
+        near(daily(&s, "chrome.exe", CPU, NOW)[13].1, 7.0);
     }
 
     #[test]
