@@ -194,9 +194,12 @@ impl App {
 
     /// Opens the main page on one app's details, e.g. after a notification is clicked.
     fn show_app(&mut self, key: &str) {
-        self.refresh();
         self.page = Page::Main;
+        // The notice was about right now, so show the list that contains it.
+        self.range = Range::Now;
+        self.only = None;
         self.find.clear();
+        self.refresh();
         self.open = Some(key.to_string());
         let row = self.report.unusual.iter().chain(self.report.rest.iter()).find(|r| r.key == key).cloned();
         if let Some(r) = row {
