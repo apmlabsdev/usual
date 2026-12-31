@@ -7,7 +7,7 @@ description: Drive the Usual app from a terminal with usual-ctl (state, apps abo
 Always set `USUAL_DATA_DIR` to a test folder first, so the person's real history and startup switch stay untouched.
 
 - `state [--json]`, `apps [now|hour|day] [cpu|memory|files|gpu|video] [count] [--json]`, `look [--json]`, `app <name> [--json]`, `describe <name>`
-- `history <name|pc> [cpu|memory|files|gpu|video] [hour|day] [--json]`, `summary [--json]`, `export [now|hour|day] [--json]`
+- `history <name|pc> [cpu|memory|files|gpu|video] [hour|day|days] [--json]` (`days` = 14 daily usual levels, app only), `summary [--json]`, `export [now|hour|day] [--json]`
 - `fine <number from look>`, `unfine`, `mute <name> [hours]`, `unmute <name>`, `mutes`
 - `startup [on|off]`, `notify [on|off]`, `theme [system|light|dark]`, `clear yes`
 - `start`, `stop`, `open [app]`, `process <pid>`, `updates [open]`, `wait <seconds>`, `help`

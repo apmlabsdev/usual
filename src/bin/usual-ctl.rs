@@ -20,8 +20,9 @@ usual-ctl: one command per line, from the arguments or from standard input.
   unmute <name>         watch a muted app again
   mutes                 list snoozed and muted apps
   app <name> [--json]   one app: what it is, baseline, processes, files and publishers
-  history <name> [cpu|memory|files|gpu|video] [hour|day] [--json]
-                        sparkline and stats for one app (or \"pc\" for whole computer)
+  history <name> [cpu|memory|files|gpu|video] [hour|day|days] [--json]
+                        sparkline and stats for one app (or \"pc\" for whole computer);
+                        \"days\" gives the last 14 daily usual levels
   summary [--json]      today compared with earlier days
   export [now|hour|day] [--json]
                         privacy-safe plain report (no file paths)
@@ -355,10 +356,11 @@ fn run(line: &str) -> Result<String, String> {
         "history" => {
             let c = load();
             if w.len() < 2 {
-                return Err("history needs an app name (or pc) [cpu|memory|files|gpu|video] [hour|day]".into());
+                return Err("history needs an app name (or pc) [cpu|memory|files|gpu|video] [hour|day|days]".into());
             }
             let mut what = CPU;
             let mut range = Range::Hour;
+            let mut days = false;
             let mut name_parts = Vec::new();
             for x in &w[1..] {
                 if let Some(m) = parse_metric(x) {
@@ -367,6 +369,8 @@ fn run(line: &str) -> Result<String, String> {
                     range = Range::Hour;
                 } else if x == "day" {
                     range = Range::Day;
+                } else if x == "days" {
+                    days = true;
                 } else {
                     name_parts.push(x.as_str());
                 }
@@ -382,6 +386,42 @@ fn run(line: &str) -> Result<String, String> {
                 let l = app_name(&c.store, &k);
                 (k, l)
             };
+            if days {
+                if key.is_empty() {
+                    return Err("days needs one app, not pc".into());
+                }
+                let d = baseline::daily(&c.store, &key, what, t);
+                if as_json {
+                    let rows: Vec<_> = d.iter().map(|(day, v)| json!({"day": day, "value": v})).collect();
+                    return Ok(serde_json::to_string_pretty(&json!({
+                        "key": key,
+                        "name": label,
+                        "metric": report::metric_name(what),
+                        "days": rows,
+                    }))
+                    .map_err(|e| e.to_string())?);
+                }
+                if d.iter().all(|(_, v)| v.is_none()) {
+                    return Ok(format!("{label}: no daily history yet"));
+                }
+                let lines: Vec<String> = d
+                    .iter()
+                    .enumerate()
+                    .map(|(i, (_, v))| {
+                        let ago = d.len() - 1 - i;
+                        let when = match ago {
+                            0 => "today".to_string(),
+                            1 => "yesterday".to_string(),
+                            n => format!("{n} days ago"),
+                        };
+                        match v {
+                            Some(v) => format!("{when}: {}", report::amount(what, *v)),
+                            None => format!("{when}: none"),
+                        }
+                    })
+                    .collect();
+                return Ok(format!("{label} ({}):\n{}", report::metric_name(what), lines.join("\n")));
+            }
             let pts = baseline::series(&c.store, &key, what, range, t);
             let vals: Vec<f32> = pts.iter().map(|(_, v)| *v).collect();
             let spark = baseline::sparkline(&vals, 40);
@@ -682,6 +722,10 @@ mod tests {
         assert!(run("mutes").unwrap().contains("OneDrive"));
         assert!(run("unmute onedrive").unwrap().contains("unmuted"));
         assert!(run("history onedrive cpu hour").unwrap().contains("OneDrive"));
+        let days = run("history onedrive cpu days").unwrap();
+        assert!(days.contains("today:") && days.contains("yesterday: none"), "{days}");
+        assert!(run("history onedrive cpu days --json").unwrap().contains("\"days\""));
+        assert!(run("history pc cpu days").is_err());
         assert!(run("summary --json").unwrap().contains("minutes_today"));
         assert!(run("export --json").unwrap().contains("headline"));
         assert!(run("updates").unwrap().contains("releases/latest"));
