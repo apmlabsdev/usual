@@ -32,7 +32,7 @@ Usual does. It runs quietly in the background and compares each app only with it
 > **OneDrive:** 22% CPU, usually 1%<br>
 > **Premiere Pro:** 55% CPU, usually 84% when busy
 
-Click any app to see its live timeline with a dashed "usual" line, the last 14 days' usual level, its processes, and plain-English explanation. From a process, open Task Manager (or Activity Monitor / System Monitor) with one click; its process id is copied along. It also asks about things that look odd or forgotten: *"Node.js has been running for 3 days and uses 1.2 GB. Still need it?"* Say "It's fine", snooze it for 24 hours, or mute alerts for noisy tools anytime.
+Click any app to see its live timeline with a dashed "usual" line, the last 14 days' usual level, its processes, and plain-English explanation. From a process, open Task Manager (or Activity Monitor / System Monitor) with one click; its process id is copied along. Settings also lists what starts with the computer and what each item usually uses. It also asks about things that look odd or forgotten: *"Node.js has been running for 3 days and uses 1.2 GB. Still need it?"* Say "It's fine", snooze it for 24 hours, or mute alerts for noisy tools anytime.
 
 <div align="center">
 <picture>
@@ -98,6 +98,8 @@ Every feature also works from the terminal, with optional `--json` output for sc
 usual-ctl state --json
 usual-ctl apps day memory
 usual-ctl history chrome memory day
+usual-ctl history chrome memory days
+usual-ctl autostart
 usual-ctl summary
 usual-ctl mute chrome 24
 usual-ctl export

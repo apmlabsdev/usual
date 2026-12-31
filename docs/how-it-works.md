@@ -31,6 +31,7 @@ The recorder is the only one that writes history. The window is a separate proce
 - **Notifications** are off by default. When turned on in Settings (or via `usual-ctl notify on`), Usual sends at most one desktop notice per app every 4 hours. On Windows, clicking a notice opens the window on that app.
 - **Opening a process** uses the system's own task manager (Task Manager, Activity Monitor, or System Monitor) and copies the process id to the clipboard. The managers have no way to open with a row selected; on Windows Task Manager also runs with higher rights than Usual, so the id is what links the two windows.
 - **Each app's details** show its minute-by-minute chart, its processes, and the last 14 days' usual level as one bar per day.
+- **Starts with the computer** lists the startup entries Usual can read (Windows Run keys and Startup folders, macOS LaunchAgents, Linux autostart files) with what each usually uses. It only shows them and never changes them.
 
 ## Platform notes
 
