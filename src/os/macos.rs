@@ -428,6 +428,15 @@ pub mod shell {
         let _ = Command::new("open").args(["-a", "Activity Monitor"]).spawn();
     }
 
+    /// Opens Activity Monitor. It cannot be told which row to select, so the window copies the pid.
+    pub fn open_process(pid: u32) {
+        if let Some(dir) = crate::test_dir() {
+            let _ = std::fs::write(dir.join("opened-process"), pid.to_string());
+            return;
+        }
+        open_task_manager();
+    }
+
     pub fn notify(title: &str, body: &str) {
         let esc = |s: &str| s.replace('\\', "\\\\").replace('"', "\\\"");
         let script = format!("display notification \"{}\" with title \"{}\"", esc(body), esc(title));

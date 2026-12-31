@@ -883,24 +883,34 @@ impl App {
                 ui.add_space(4.0);
                 ui.label(pal.soft("Not running now."));
             }
+            let mut opened_process = None;
             for (i, p) in procs.iter().enumerate().take(if self.all_parts { usize::MAX } else { 12 }) {
                 ui.add_space(6.0);
                 let services = if p.services.is_empty() { String::new() } else { format!(" ({})", p.services.join(", ")) };
                 ui.label(RichText::new(format!("{}{services}, process {}", p.name, p.pid)).size(13.0).color(pal.text));
                 ui.label(pal.soft(&report::proc_line(p, t)));
-                // The same file is written once.
-                if !procs[..i].iter().any(|q| q.path == p.path) {
-                    ui.horizontal(|ui| {
+                ui.horizontal(|ui| {
+                    if ui
+                        .button(format!("In {}", os::TASK_MANAGER_NAME))
+                        .on_hover_text(format!("Open {} and copy this process id", os::TASK_MANAGER_NAME))
+                        .clicked()
+                    {
+                        shell::open_process(p.pid);
+                        ui.output_mut(|o| o.copied_text = p.pid.to_string());
+                        opened_process = Some(p.pid);
+                    }
+                    // The same file is written once.
+                    if !procs[..i].iter().any(|q| q.path == p.path) {
                         if p.path.is_empty() {
                             ui.label(pal.soft(&format!("Part of {}, without a file of its own.", os::OS_NAME)));
                         } else {
-                            if ui.button("Show me").clicked() {
+                            if ui.button("Show file").on_hover_text("Open its folder").clicked() {
                                 shell::show_file(&p.path);
                             }
                             ui.add(egui::Label::new(pal.soft(&p.path)).truncate());
                         }
-                    });
-                }
+                    }
+                });
             }
             let more = procs.len().saturating_sub(12);
             if more > 0 && !self.all_parts {
@@ -908,6 +918,9 @@ impl App {
                 if ui.button(format!("Show {more} more")).clicked() {
                     self.all_parts = true;
                 }
+            }
+            if let Some(pid) = opened_process {
+                self.say(Ok(()), &format!("{} is open. Process {pid} was copied to the clipboard.", os::TASK_MANAGER_NAME));
             }
         });
     }

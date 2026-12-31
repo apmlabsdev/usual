@@ -32,6 +32,7 @@ usual-ctl: one command per line, from the arguments or from standard input.
                         window colour theme
   start | stop          start or stop measuring
   open                  open the window
+  process <pid>         open the system process manager for a process id
   updates [open]        show current version and releases link (or open it in browser)
   clear yes             delete everything it learned
   wait <seconds>
@@ -546,6 +547,14 @@ fn run(line: &str) -> Result<String, String> {
             }
             wait_for(false)
         }
+        "process" => {
+            let pid: u32 = need("a process id")?
+                .trim()
+                .parse()
+                .map_err(|_| "process needs a number".to_string())?;
+            shell::open_process(pid);
+            Ok(format!("opened {} for process {pid}", os::TASK_MANAGER_NAME))
+        }
         "open" => {
             let exe = std::env::current_exe().map_err(|e| e.to_string())?.with_file_name(os::APP_BIN);
             std::process::Command::new(exe).spawn().map_err(|e| e.to_string())?;
@@ -666,6 +675,10 @@ mod tests {
         assert!(run("summary --json").unwrap().contains("minutes_today"));
         assert!(run("export --json").unwrap().contains("headline"));
         assert!(run("updates").unwrap().contains("releases/latest"));
+        assert_eq!(run("process 4321").unwrap(), format!("opened {} for process 4321", os::TASK_MANAGER_NAME));
+        assert_eq!(std::fs::read_to_string(dir.join("opened-process")).unwrap(), "4321");
+        assert!(run("process").is_err());
+        assert!(run("process fast").is_err());
 
         std::env::remove_var("USUAL_DATA_DIR");
         let _ = std::fs::remove_dir_all(&dir);

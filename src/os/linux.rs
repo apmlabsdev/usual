@@ -492,6 +492,16 @@ pub mod shell {
         }
     }
 
+    /// Opens the installed system monitor. None of them can be told which row to select,
+    /// so the window copies the pid for the person instead.
+    pub fn open_process(pid: u32) {
+        if let Some(dir) = crate::test_dir() {
+            let _ = std::fs::write(dir.join("opened-process"), pid.to_string());
+            return;
+        }
+        open_task_manager();
+    }
+
     pub fn notify(title: &str, body: &str) {
         let _ = Command::new("notify-send").args(["--app-name=Usual", title, body]).spawn();
     }

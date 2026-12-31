@@ -37,6 +37,16 @@ pub fn open_task_manager() {
     execute("taskmgr.exe", "");
 }
 
+/// Opens the process manager. Task Manager cannot be told which process to show, and it runs
+/// with higher rights than Usual, so the window copies the process id for the person instead.
+pub fn open_process(pid: u32) {
+    if let Some(dir) = crate::test_dir() {
+        let _ = std::fs::write(dir.join("opened-process"), pid.to_string());
+        return;
+    }
+    open_task_manager();
+}
+
 pub fn notify(title: &str, body: &str) {
     crate::tray::notify_balloon(title, body);
 }
