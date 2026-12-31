@@ -68,4 +68,15 @@ fn main() {
         history::write(&dir.join("days").join(format!("{d}.json")), day).unwrap();
     }
     history::write(&dir.join("seen.json"), &s.seen).unwrap();
+    let startup = [
+        ("OneDrive", "C:\\Program Files\\Microsoft OneDrive\\OneDrive.exe", "you"),
+        ("Google Chrome", "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", "you"),
+        ("Adobe Premiere Pro", "C:\\Program Files\\Adobe\\Adobe Premiere Pro.exe", "you"),
+        ("Node.js", "C:\\Program Files\\nodejs\\node.exe", "you"),
+        ("Steam", "C:\\Program Files (x86)\\Steam\\steam.exe", "you"),
+        ("Discord", "", "you"),
+        ("SteelSeries GG", "C:\\Program Files\\SteelSeries\\GG\\SteelSeriesGGEZ.exe", "all users"),
+    ];
+    let text: String = startup.iter().map(|(n, p, s)| format!("{n}\t{p}\t{s}\n")).collect();
+    std::fs::write(dir.join("startup.txt"), text).unwrap();
 }

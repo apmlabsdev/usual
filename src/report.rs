@@ -279,6 +279,19 @@ pub fn plain_export(store: &Store, now: &Now, range: Range, t: i64) -> String {
     lines.join("\n")
 }
 
+/// What a startup entry usually uses, or that it is running now. Empty when Usual has not seen it.
+pub fn startup_note(base: &HashMap<String, usual::Base>, now: &Now, e: &os::StartupEntry) -> String {
+    let Some(file) = os::path_file_name(&e.path) else { return String::new() };
+    let key = crate::apps::key(file, &e.path, &[]);
+    if let Some(b) = base.get(&key) {
+        return format!("usually {}, {}", amount(CPU, b.p50[CPU]), amount(MEM, b.p50[MEM]));
+    }
+    if now.procs.iter().any(|p| p.key == key) {
+        return "running now".into();
+    }
+    String::new()
+}
+
 /// One line about a process: "chrome.exe, 310 MB, 2 hours, verified publisher".
 pub fn proc_line(p: &Proc, t: i64) -> String {
     let mut s = vec![summary(&p.usage)];
@@ -351,6 +364,21 @@ mod tests {
         }
         let r = report(&s, &Now::default(), Range::Hour, Some(MEM), NOW);
         assert_eq!((r.rest[0].name.as_str(), r.rest[0].value.as_str()), ("p.exe", amount(MEM, 4000.0).as_str()));
+    }
+
+    #[test]
+    fn startup_entries_show_usual_or_running() {
+        let s = past(3, &[("chrome.exe", [2.0, 3000.0, 0.0, 0.0, 0.0])]);
+        let base = usual::usual(&s, NOW);
+        let e = |path: &str| os::StartupEntry { name: "x".into(), path: path.into(), scope: "you".into() };
+        let note = startup_note(&base, &Now::default(), &e("C:\\Apps\\chrome.exe"));
+        assert!(note.starts_with("usually ") && note.contains("memory"), "{note}");
+        let hot = Now {
+            procs: vec![Proc { pid: 1, name: "spotify.exe".into(), path: "C:\\Apps\\spotify.exe".into(), key: "spotify.exe".into(), ..Default::default() }],
+            ..Default::default()
+        };
+        assert_eq!(startup_note(&base, &hot, &e("C:\\Apps\\spotify.exe")), "running now");
+        assert_eq!(startup_note(&base, &hot, &os::StartupEntry { name: "x".into(), path: "".into(), scope: "you".into() }), "");
     }
 
     #[test]

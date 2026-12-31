@@ -122,6 +122,7 @@ pub struct App {
     all_parts: bool,
     settings: Settings,
     startup: bool,
+    startup_entries: Vec<os::StartupEntry>,
     confirm_delete: bool,
     message: Option<(String, Instant)>,
     working: Option<Receiver<Result<(), String>>>,
@@ -154,6 +155,7 @@ impl App {
             focus_find: false,
             all_parts: false,
             startup: shell::starts_with_os(),
+            startup_entries: os::startup::list(),
             confirm_delete: false,
             message: None,
             working: None,
@@ -200,12 +202,13 @@ impl App {
         self.only = None;
         self.find.clear();
         self.refresh();
-        self.open = Some(key.to_string());
         let row = self.report.unusual.iter().chain(self.report.rest.iter()).find(|r| r.key == key).cloned();
         if let Some(r) = row {
+            self.open = Some(key.to_string());
             self.chart_metric = self.default_chart_metric(&r);
             self.scroll_to = Some(key.to_string());
         } else {
+            self.open = None;
             self.scroll_to = None;
         }
     }
@@ -794,8 +797,8 @@ impl App {
                     .fold(0.0f32, f32::max)
                     .max(limits::FLOOR[what] * 0.5)
                     .max(1.0);
-                let gap = 3.0;
-                let w = ((rect.width() - gap * (days.len() as f32 - 1.0)) / days.len() as f32).max(2.0);
+                let gap = if rect.width() < 160.0 { 1.0 } else { 3.0 };
+                let w = ((rect.width() - gap * (days.len() as f32 - 1.0)) / days.len() as f32).max(1.0);
                 let hovered = resp.hover_pos().and_then(|pos| {
                     if !rect.contains(pos) {
                         return None;
@@ -828,8 +831,8 @@ impl App {
                             n => format!("{n} days ago"),
                         };
                         match days[i].1 {
-                            Some(v) => format!("{when}: {}", report::amount(what, v)),
-                            None => format!("{when}: no data"),
+                            Some(v) => format!("{when} · {}", report::amount(what, v)),
+                            None => format!("{when} · no data"),
                         }
                     }
                     None => "Each day's usual level, last 14 days".into(),
@@ -984,6 +987,41 @@ impl App {
             });
         });
         footer(ui, "At most one notice per app every 4 hours. Off by default.");
+
+        heading(ui, "Starts with the computer");
+        let entries = self.startup_entries.clone();
+        card(ui, |ui| {
+            if entries.is_empty() {
+                ui.label(p.body("None found."));
+            } else {
+                for (i, e) in entries.iter().enumerate() {
+                    if i > 0 {
+                        separator(ui, 0.0);
+                    }
+                    let note = report::startup_note(&self.base, &self.state, e);
+                    let scope = if e.scope == "you" { "your account" } else { "all users" };
+                    ui.allocate_ui_with_layout(vec2(ui.available_width(), 30.0), Layout::right_to_left(Align::Center), |ui| {
+                        if !note.is_empty() {
+                            ui.add(egui::Label::new(p.soft(&note)).truncate());
+                        }
+                        ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                            let name = ui.add(egui::Label::new(p.body(&e.name)).truncate());
+                            if !e.path.is_empty() {
+                                name.on_hover_text(&e.path);
+                            }
+                            ui.add(egui::Label::new(p.soft(scope)).truncate());
+                        });
+                    });
+                }
+            }
+        });
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            if ui.button(format!("Open {}", os::STARTUP_SETTINGS_NAME)).clicked() {
+                shell::open_startup_settings();
+            }
+        });
+        footer(ui, "Usual only shows these. Turn them off or on in the system's startup settings.");
 
         heading(ui, "Snoozed and muted apps");
         let mutes = self.store.mutes(t);
