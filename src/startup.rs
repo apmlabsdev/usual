@@ -36,7 +36,7 @@ fn parse_windows_command_with(cmd: &str, get: impl Fn(&str) -> Option<String>) -
             return rest[..end].to_string();
         }
     }
-    let lower = s.to_lowercase();
+    let lower = s.to_ascii_lowercase();
     if let Some(pos) = lower.find(".exe") {
         return s[..pos + 4].trim().to_string();
     }
@@ -53,11 +53,33 @@ pub fn parse_plist(text: &str, file: &str, scope: &str) -> Option<StartupEntry> 
     let value = |key: &str| -> Option<String> {
         let pat = format!("<key>{key}</key>");
         let rest = &text[text.find(&pat)? + pat.len()..];
-        let s = rest.find("<string>")? + "<string>".len();
-        let e = rest[s..].find("</string>")? + s;
-        let v = rest[s..e].trim();
+        // Only look before the next key, so an empty key cannot borrow another key's string.
+        let segment = match rest.find("<key>") {
+            Some(next) => &rest[..next],
+            None => rest,
+        };
+        let s = segment.find("<string>")? + "<string>".len();
+        let e = segment[s..].find("</string>")? + s;
+        let v = segment[s..e].trim();
         (!v.is_empty()).then(|| v.to_string())
     };
+    let flag = |key: &str| -> Option<bool> {
+        let pat = format!("<key>{key}</key>");
+        let after = text[text.find(&pat)? + pat.len()..].trim_start();
+        if after.starts_with("<true/>") {
+            Some(true)
+        } else if after.starts_with("<false/>") {
+            Some(false)
+        } else {
+            None
+        }
+    };
+    if flag("Disabled") == Some(true) {
+        return None;
+    }
+    if flag("RunAtLoad") == Some(false) && !text.contains("<key>KeepAlive</key>") {
+        return None;
+    }
     let name = value("Label").unwrap_or_else(|| file.to_string());
     let path = value("Program").or_else(|| value("ProgramArguments")).unwrap_or_default();
     Some(StartupEntry { name, path, scope: scope.into() })
@@ -126,17 +148,40 @@ pub fn plist_entries(dir: &Path, scope: &str) -> Vec<StartupEntry> {
         .collect()
 }
 
-pub fn desktop_entries(dir: &Path, scope: &str) -> Vec<StartupEntry> {
+fn desktop_files(dir: &Path) -> Vec<(String, std::path::PathBuf)> {
     let Ok(rd) = std::fs::read_dir(dir) else { return Vec::new() };
-    rd.flatten()
+    let mut v: Vec<_> = rd
+        .flatten()
         .map(|e| e.path())
         .filter(|p| p.extension().and_then(|s| s.to_str()) == Some("desktop"))
-        .filter_map(|p| {
-            let text = std::fs::read_to_string(&p).ok()?;
-            let file = p.file_stem().and_then(|s| s.to_str()).unwrap_or("");
-            parse_desktop(&text, file, scope)
-        })
-        .collect()
+        .filter_map(|p| Some((p.file_stem()?.to_str()?.to_string(), p)))
+        .collect();
+    v.sort();
+    v
+}
+
+/// User entries come first; a user file with the same name replaces the system one, even when
+/// the user file disables it with `Hidden=true`.
+pub fn desktop_entries_merged(user_dir: &Path, system_dir: &Path) -> Vec<StartupEntry> {
+    let mut overridden = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    for (file, path) in desktop_files(user_dir) {
+        overridden.insert(file.clone());
+        let Ok(text) = std::fs::read_to_string(&path) else { continue };
+        if let Some(e) = parse_desktop(&text, &file, "you") {
+            out.push(e);
+        }
+    }
+    for (file, path) in desktop_files(system_dir) {
+        if overridden.contains(&file) {
+            continue;
+        }
+        let Ok(text) = std::fs::read_to_string(&path) else { continue };
+        if let Some(e) = parse_desktop(&text, &file, "all users") {
+            out.push(e);
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -160,6 +205,7 @@ mod tests {
             parse_windows_command_with("\"%NO_SUCH_VAR_XYZ%\\demo.exe\"", none),
             "%NO_SUCH_VAR_XYZ%\\demo.exe"
         );
+        assert_eq!(parse_windows_command_with("C:\\Users\\İ\\app.exe", none), "C:\\Users\\İ\\app.exe");
     }
 
     #[test]
@@ -184,6 +230,16 @@ mod tests {
         let direct = "<dict><key>Label</key><string>x</string><key>Program</key><string>/opt/direct</string><key>ProgramArguments</key><string>/opt/other</string></dict>";
         assert_eq!(parse_plist(direct, "file", "all users").unwrap().path, "/opt/direct");
         assert_eq!(parse_plist("<dict></dict>", "fallback", "you").unwrap().name, "fallback");
+        let empty_program = "<dict><key>Label</key><string>x</string><key>Program</key><key>WorkingDirectory</key><string>/wrong</string></dict>";
+        assert_eq!(parse_plist(empty_program, "file", "you").unwrap().path, "");
+        assert_eq!(
+            parse_plist("<dict><key>Label</key><string>x</string><key>Program</key><string>/opt/a</string><key>RunAtLoad</key><false/></dict>", "f", "you"),
+            None
+        );
+        assert_eq!(
+            parse_plist("<dict><key>Label</key><string>x</string><key>Program</key><string>/opt/a</string><key>Disabled</key><true/></dict>", "f", "you"),
+            None
+        );
     }
 
     #[test]
@@ -201,5 +257,26 @@ mod tests {
         );
         assert_eq!(parse_desktop("Name=Env\nExec=env FOO=1 /opt/tool --x", "x", "you").unwrap().path, "/opt/tool");
         assert_eq!(parse_desktop("Name=No exec", "x", "you"), None);
+    }
+
+    #[test]
+    fn a_user_autostart_file_hides_the_system_one_with_the_same_name() {
+        let base = std::env::temp_dir().join(format!("usual-startup-merge-{}", std::process::id()));
+        let (user, system) = (base.join("user"), base.join("system"));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&user).unwrap();
+        std::fs::create_dir_all(&system).unwrap();
+        let file = |dir: &Path, name: &str, text: &str| std::fs::write(dir.join(name), text).unwrap();
+        file(&user, "foo.desktop", "[Desktop Entry]\nName=User Foo\nExec=/u/foo\n");
+        file(&system, "foo.desktop", "[Desktop Entry]\nName=System Foo\nExec=/s/foo\n");
+        file(&system, "bar.desktop", "[Desktop Entry]\nName=System Bar\nExec=/s/bar\n");
+        file(&user, "off.desktop", "[Desktop Entry]\nName=Off\nExec=/x/off\nHidden=true\n");
+        file(&system, "off.desktop", "[Desktop Entry]\nName=System Off\nExec=/s/off\n");
+        let v = desktop_entries_merged(&user, &system);
+        let seen: Vec<_> = v.iter().map(|e| (e.name.as_str(), e.path.as_str(), e.scope.as_str())).collect();
+        assert_eq!(seen.len(), 2, "{seen:?}");
+        assert!(seen.contains(&("User Foo", "/u/foo", "you")), "{seen:?}");
+        assert!(seen.contains(&("System Bar", "/s/bar", "all users")), "{seen:?}");
+        std::fs::remove_dir_all(&base).unwrap();
     }
 }

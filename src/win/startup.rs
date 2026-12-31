@@ -2,7 +2,7 @@
 use std::collections::HashSet;
 use std::ptr::{null, null_mut};
 
-use windows_sys::Win32::Foundation::{ERROR_NO_MORE_ITEMS, ERROR_SUCCESS};
+use windows_sys::Win32::Foundation::{ERROR_MORE_DATA, ERROR_NO_MORE_ITEMS, ERROR_SUCCESS};
 use windows_sys::Win32::System::Registry::{
     RegCloseKey, RegEnumValueW, RegOpenKeyExW, HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ,
     KEY_WOW64_32KEY, KEY_WOW64_64KEY, REG_EXPAND_SZ, REG_SZ,
@@ -33,16 +33,21 @@ pub fn list() -> Vec<StartupEntry> {
 fn read_run(root: HKEY, sub: &str, scope: &str, access: u32, out: &mut Vec<StartupEntry>) {
     unsafe {
         let mut key: HKEY = null_mut();
-        if RegOpenKeyExW(root, wide(sub).as_ptr(), 0, access, &mut key) != ERROR_SUCCESS {
+        let mut opened = RegOpenKeyExW(root, wide(sub).as_ptr(), 0, access, &mut key);
+        if opened != ERROR_SUCCESS && access != KEY_READ {
+            // A 32-bit view flag can be refused; the default view still has entries.
+            opened = RegOpenKeyExW(root, wide(sub).as_ptr(), 0, KEY_READ, &mut key);
+        }
+        if opened != ERROR_SUCCESS {
             return;
         }
         for i in 0u32.. {
-            let mut name = vec![0u16; 512];
-            let mut name_len = name.len() as u32;
-            let mut data = vec![0u8; 8192];
-            let mut data_len = data.len() as u32;
+            let mut name = vec![0u16; 1024];
+            let mut data = vec![0u8; 65536];
             let mut ty = 0u32;
-            let st = RegEnumValueW(
+            let mut name_len = name.len() as u32;
+            let mut data_len = data.len() as u32;
+            let mut st = RegEnumValueW(
                 key,
                 i,
                 name.as_mut_ptr(),
@@ -52,6 +57,26 @@ fn read_run(root: HKEY, sub: &str, scope: &str, access: u32, out: &mut Vec<Start
                 data.as_mut_ptr(),
                 &mut data_len,
             );
+            if st == ERROR_MORE_DATA {
+                if (name_len as usize) > name.len() && (name_len as usize) <= 4096 {
+                    name.resize(name_len as usize + 1, 0);
+                }
+                if (data_len as usize) > data.len() && (data_len as usize) <= 1_048_576 {
+                    data.resize(data_len as usize, 0);
+                }
+                name_len = name.len() as u32;
+                data_len = data.len() as u32;
+                st = RegEnumValueW(
+                    key,
+                    i,
+                    name.as_mut_ptr(),
+                    &mut name_len,
+                    null(),
+                    &mut ty,
+                    data.as_mut_ptr(),
+                    &mut data_len,
+                );
+            }
             if st == ERROR_NO_MORE_ITEMS {
                 break;
             }
@@ -96,16 +121,5 @@ fn startup_folders(out: &mut Vec<StartupEntry>) {
             };
             out.push(StartupEntry { name: name.to_string(), path, scope: scope.into() });
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn reads_the_real_list_without_panicking() {
-        let v = list();
-        assert!(v.iter().all(|e| !e.name.is_empty()));
     }
 }

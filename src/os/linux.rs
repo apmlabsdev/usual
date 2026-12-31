@@ -464,11 +464,15 @@ pub mod startup {
         if let Some(dir) = crate::test_dir() {
             return crate::os::test_startup(&dir);
         }
-        let mut out = Vec::new();
-        if let Some(home) = crate::os::unix::home_dir() {
-            out.extend(crate::startup::desktop_entries(&home.join(".config/autostart"), "you"));
-        }
-        out.extend(crate::startup::desktop_entries(std::path::Path::new("/etc/xdg/autostart"), "all users"));
+        let user = std::env::var_os("XDG_CONFIG_HOME")
+            .filter(|s| !s.is_empty())
+            .map(std::path::PathBuf::from)
+            .or_else(|| crate::os::unix::home_dir().map(|h| h.join(".config")))
+            .unwrap_or_default();
+        let mut out = crate::startup::desktop_entries_merged(
+            &user.join("autostart"),
+            std::path::Path::new("/etc/xdg/autostart"),
+        );
         out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
         out
     }
@@ -520,6 +524,10 @@ pub mod shell {
     }
 
     pub fn open_startup_settings() {
+        if let Some(dir) = crate::test_dir() {
+            let _ = std::fs::write(dir.join("opened-startup-settings"), "");
+            return;
+        }
         for app in ["gnome-session-properties", "systemsettings", "xfce4-session-settings"] {
             if Command::new(app).spawn().is_ok() {
                 return;

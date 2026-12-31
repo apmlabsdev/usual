@@ -455,9 +455,19 @@ pub mod shell {
     }
 
     pub fn open_startup_settings() {
-        let _ = Command::new("open")
+        if let Some(dir) = crate::test_dir() {
+            let _ = std::fs::write(dir.join("opened-startup-settings"), "");
+            return;
+        }
+        let ok = Command::new("open")
             .arg("x-apple.systempreferences:com.apple.LoginItems-Settings.extension")
-            .spawn();
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false);
+        if !ok {
+            // Older macOS: the old Accounts pane holds Login Items.
+            let _ = Command::new("open").arg("/System/Library/PreferencePanes/Accounts.prefPane").spawn();
+        }
     }
 
     pub fn notify(title: &str, body: &str, _key: &str) {

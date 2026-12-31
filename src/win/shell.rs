@@ -48,6 +48,10 @@ pub fn open_process(pid: u32) {
 }
 
 pub fn open_startup_settings() {
+    if let Some(dir) = crate::test_dir() {
+        let _ = std::fs::write(dir.join("opened-startup-settings"), "");
+        return;
+    }
     execute("ms-settings:startupapps", "");
 }
 
