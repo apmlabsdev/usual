@@ -348,17 +348,35 @@ pub fn leave(dir: &Path, what: &str) -> Result<(), String> {
     fs::create_dir_all(dir).and_then(|_| fs::write(dir.join(what), "")).map_err(|e| e.to_string())
 }
 
+/// A unique temp name beside `open-app`, so writing and taking never see half a value.
+fn open_app_tmp(dir: &Path, tag: &str) -> std::path::PathBuf {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    dir.join(format!("{}.{tag}{}-{n}", ask::OPEN_APP, std::process::id()))
+}
+
 /// Asks the window to open on this app. A file, because the window is another process.
 pub fn request_open_app(dir: &Path, key: &str) -> std::io::Result<()> {
     fs::create_dir_all(dir)?;
-    fs::write(dir.join(ask::OPEN_APP), key)
+    let tmp = open_app_tmp(dir, "write");
+    fs::write(&tmp, key)?;
+    if let Err(e) = fs::rename(&tmp, dir.join(ask::OPEN_APP)) {
+        let _ = fs::remove_file(&tmp);
+        return Err(e);
+    }
+    Ok(())
 }
 
-/// The app a notification asked to open, read once.
+/// The app a notification asked to open, read once. Claiming the file by renaming it first
+/// means a half-written request is never read, and an unreadable one is still removed.
 pub fn take_open_app(dir: &Path) -> Option<String> {
-    let p = dir.join(ask::OPEN_APP);
-    let key = fs::read_to_string(&p).ok()?;
-    let _ = fs::remove_file(p);
+    let claimed = open_app_tmp(dir, "read");
+    if fs::rename(dir.join(ask::OPEN_APP), &claimed).is_err() {
+        return None;
+    }
+    let key = fs::read_to_string(&claimed).ok();
+    let _ = fs::remove_file(&claimed);
+    let key = key?;
     let key = key.trim();
     (!key.is_empty()).then(|| key.to_string())
 }
@@ -401,6 +419,19 @@ mod tests {
         assert_eq!(take_open_app(&dir), None);
         request_open_app(&dir, "").unwrap();
         assert_eq!(take_open_app(&dir), None);
+        // A newer request replaces an older one.
+        request_open_app(&dir, "old.exe").unwrap();
+        request_open_app(&dir, "new.exe").unwrap();
+        assert_eq!(take_open_app(&dir).as_deref(), Some("new.exe"));
+        // An unreadable request is still taken away, not retried forever.
+        fs::write(dir.join(ask::OPEN_APP), [0xff, 0xfe]).unwrap();
+        assert_eq!(take_open_app(&dir), None);
+        assert!(!dir.join(ask::OPEN_APP).exists());
+        let leftovers: Vec<_> = fs::read_dir(&dir).unwrap().flatten()
+            .filter(|e| e.file_name().to_string_lossy().starts_with("open-app"))
+            .map(|e| e.file_name())
+            .collect();
+        assert!(leftovers.is_empty(), "{leftovers:?}");
         fs::remove_dir_all(dir).unwrap();
     }
 

@@ -212,7 +212,10 @@ pub fn daily(store: &Store, key: &str, what: usize, now: i64) -> Vec<(i64, Optio
     let today = store.day_of(now);
     (today - crate::history::KEEP_DAYS + 1..=today)
         .map(|day| {
-            let v = store.days.get(&day).and_then(|d| d.get(key)).map(|a| a.levels[what].quantile(0.5));
+            let v = store.days.get(&day).and_then(|d| d.get(key)).and_then(|a| {
+                let h = &a.levels[what];
+                (h.count() > 0).then(|| h.quantile(0.5))
+            });
             (day, v)
         })
         .collect()
@@ -446,6 +449,10 @@ pub mod tests {
         }
         assert_eq!(d[13].1, None);
         near(daily(&s, "chrome.exe", crate::history::MEM, NOW)[12].1, 2000.0);
+        // A metric an older day never measured is no data, not a zero bar.
+        let day = today - 3;
+        s.days.get_mut(&day).unwrap().get_mut("chrome.exe").unwrap().levels[crate::history::VMEM] = crate::history::Hist::default();
+        assert_eq!(daily(&s, "chrome.exe", crate::history::VMEM, NOW)[10].1, None);
         assert!(daily(&s, "absent.exe", CPU, NOW).iter().all(|(_, v)| v.is_none()));
         // Today's partial day shows up too.
         let today_apps = HashMap::from([("chrome.exe".to_string(), [7.0, 2000.0, 0.0, 0.0, 0.0])]);

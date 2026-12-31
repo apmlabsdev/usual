@@ -45,7 +45,7 @@ mod platform {
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::UI::Shell::{
         Shell_NotifyIconW, NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_TIP, NIIF_INFO, NIM_ADD, NIM_DELETE, NIM_MODIFY,
-        NIN_BALLOONUSERCLICK, NOTIFYICONDATAW,
+        NIN_BALLOONHIDE, NIN_BALLOONTIMEOUT, NIN_BALLOONUSERCLICK, NOTIFYICONDATAW,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
@@ -64,6 +64,26 @@ mod platform {
     static STOP: OnceLock<Mutex<Option<Sender<()>>>> = OnceLock::new();
     static SHOWN: Mutex<(usize, usize)> = Mutex::new((0, 0));
     static LAST_NOTIFY: Mutex<Option<String>> = Mutex::new(None);
+
+    #[derive(Debug, PartialEq)]
+    enum Balloon {
+        Click(Option<String>),
+        Clear,
+        None,
+    }
+
+    /// What a tray callback does to the remembered notification app. A click takes it once; a
+    /// hidden or timed-out balloon forgets it, so an old notice cannot open the wrong app later.
+    fn balloon_event(event: u32, last: &mut Option<String>) -> Balloon {
+        match event {
+            NIN_BALLOONUSERCLICK => Balloon::Click(last.take()),
+            NIN_BALLOONHIDE | NIN_BALLOONTIMEOUT => {
+                *last = None;
+                Balloon::Clear
+            }
+            _ => Balloon::None,
+        }
+    }
 
     unsafe fn make_icon(dot: bool) -> HICON {
         let n = GetSystemMetrics(SM_CXSMICON).clamp(16, 64);
@@ -172,13 +192,16 @@ mod platform {
     unsafe extern "system" fn on_message(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
         match msg {
             WM_ICON => {
-                match l as u32 {
+                let event = l as u32;
+                match event {
                     WM_LBUTTONUP => open_window(),
-                    NIN_BALLOONUSERCLICK => {
-                        if let Some(key) = LAST_NOTIFY.lock().unwrap().take() {
-                            let _ = crate::recorder::request_open_app(&crate::data_dir(), &key);
+                    NIN_BALLOONUSERCLICK | NIN_BALLOONHIDE | NIN_BALLOONTIMEOUT => {
+                        if let Balloon::Click(key) = balloon_event(event, &mut LAST_NOTIFY.lock().unwrap()) {
+                            if let Some(key) = key {
+                                let _ = crate::recorder::request_open_app(&crate::data_dir(), &key);
+                            }
+                            open_window();
                         }
-                        open_window();
                     }
                     WM_RBUTTONUP | WM_CONTEXTMENU => menu(hwnd),
                     _ => {}
@@ -300,6 +323,26 @@ mod platform {
             WINDOW.store(0, Ordering::Relaxed);
         }
         stop_recorder();
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn a_balloon_click_takes_its_key_once_and_hide_clears_it() {
+            let mut last = Some("chrome.exe".to_string());
+            assert_eq!(balloon_event(NIN_BALLOONHIDE, &mut last), Balloon::Clear);
+            assert_eq!(last, None);
+            last = Some("chrome.exe".to_string());
+            assert_eq!(balloon_event(NIN_BALLOONUSERCLICK, &mut last), Balloon::Click(Some("chrome.exe".into())));
+            assert_eq!(last, None);
+            assert_eq!(balloon_event(NIN_BALLOONUSERCLICK, &mut last), Balloon::Click(None));
+            last = Some("onedrive.exe".to_string());
+            assert_eq!(balloon_event(NIN_BALLOONTIMEOUT, &mut last), Balloon::Clear);
+            assert_eq!(last, None);
+            assert_eq!(balloon_event(WM_LBUTTONUP, &mut last), Balloon::None);
+        }
     }
 }
 
