@@ -22,7 +22,7 @@ pub(crate) fn maybe_notify(dir: &Path, rep: &Report, now: i64, last: &mut HashMa
             } else {
                 format!("{}: {} ({})", u.name, u.value, u.usually)
             };
-            crate::os::shell::notify(&rep.headline, &body);
+            crate::os::shell::notify(&rep.headline, &body, &u.key);
         }
     }
     last.retain(|_, t| now - *t < NOTIFY_COOLDOWN * 2);
@@ -45,7 +45,7 @@ mod platform {
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::UI::Shell::{
         Shell_NotifyIconW, NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_TIP, NIIF_INFO, NIM_ADD, NIM_DELETE, NIM_MODIFY,
-        NOTIFYICONDATAW,
+        NIN_BALLOONUSERCLICK, NOTIFYICONDATAW,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
@@ -63,6 +63,7 @@ mod platform {
     static TASKBAR_CREATED: AtomicU32 = AtomicU32::new(0);
     static STOP: OnceLock<Mutex<Option<Sender<()>>>> = OnceLock::new();
     static SHOWN: Mutex<(usize, usize)> = Mutex::new((0, 0));
+    static LAST_NOTIFY: Mutex<Option<String>> = Mutex::new(None);
 
     unsafe fn make_icon(dot: bool) -> HICON {
         let n = GetSystemMetrics(SM_CXSMICON).clamp(16, 64);
@@ -99,11 +100,12 @@ mod platform {
         }
     }
 
-    pub fn notify_balloon(title: &str, body: &str) {
+    pub fn notify_balloon(title: &str, body: &str, key: &str) {
         let h = WINDOW.load(Ordering::Relaxed);
         if h == 0 {
             return;
         }
+        *LAST_NOTIFY.lock().unwrap() = Some(key.to_string());
         unsafe {
             let mut d: NOTIFYICONDATAW = zeroed();
             d.cbSize = size_of::<NOTIFYICONDATAW>() as u32;
@@ -172,6 +174,12 @@ mod platform {
             WM_ICON => {
                 match l as u32 {
                     WM_LBUTTONUP => open_window(),
+                    NIN_BALLOONUSERCLICK => {
+                        if let Some(key) = LAST_NOTIFY.lock().unwrap().take() {
+                            let _ = crate::recorder::request_open_app(&crate::data_dir(), &key);
+                        }
+                        open_window();
+                    }
                     WM_RBUTTONUP | WM_CONTEXTMENU => menu(hwnd),
                     _ => {}
                 }

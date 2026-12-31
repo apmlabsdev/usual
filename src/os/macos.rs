@@ -437,7 +437,7 @@ pub mod shell {
         open_task_manager();
     }
 
-    pub fn notify(title: &str, body: &str) {
+    pub fn notify(title: &str, body: &str, _key: &str) {
         let esc = |s: &str| s.replace('\\', "\\\\").replace('"', "\\\"");
         let script = format!("display notification \"{}\" with title \"{}\"", esc(body), esc(title));
         let _ = Command::new("osascript").args(["-e", &script]).spawn();

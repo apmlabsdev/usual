@@ -22,6 +22,7 @@ pub mod ask {
     pub const STOP: &str = "stop";
     pub const CLEAR: &str = "clear";
     pub const FOCUS: &str = "focus";
+    pub const OPEN_APP: &str = "open-app";
 }
 
 type Id = (u32, i64);
@@ -347,6 +348,21 @@ pub fn leave(dir: &Path, what: &str) -> Result<(), String> {
     fs::create_dir_all(dir).and_then(|_| fs::write(dir.join(what), "")).map_err(|e| e.to_string())
 }
 
+/// Asks the window to open on this app. A file, because the window is another process.
+pub fn request_open_app(dir: &Path, key: &str) -> std::io::Result<()> {
+    fs::create_dir_all(dir)?;
+    fs::write(dir.join(ask::OPEN_APP), key)
+}
+
+/// The app a notification asked to open, read once.
+pub fn take_open_app(dir: &Path) -> Option<String> {
+    let p = dir.join(ask::OPEN_APP);
+    let key = fs::read_to_string(&p).ok()?;
+    let _ = fs::remove_file(p);
+    let key = key.trim();
+    (!key.is_empty()).then(|| key.to_string())
+}
+
 /// Deletes all history, through the recorder when it runs, so it does not write it back.
 pub fn clear(dir: &Path) -> Result<(), String> {
     if !os::shell::is_running("recorder") {
@@ -374,6 +390,18 @@ mod tests {
         assert_eq!(since_last(&prev, &p(201, 40, 3), 200), (40, 3)); // new program, same id
         assert_eq!(since_last(&prev, &p(100, 4_000, 0), 200), (0, 0)); // never negative
         assert_eq!(since_last(&HashMap::new(), &p(100, 9_999_999, 9), 200), (0, 0)); // older than us
+    }
+
+    #[test]
+    fn an_open_app_request_is_taken_once() {
+        let dir = history::tests::tmp("open-app");
+        assert_eq!(take_open_app(&dir), None);
+        request_open_app(&dir, "chrome.exe").unwrap();
+        assert_eq!(take_open_app(&dir).as_deref(), Some("chrome.exe"));
+        assert_eq!(take_open_app(&dir), None);
+        request_open_app(&dir, "").unwrap();
+        assert_eq!(take_open_app(&dir), None);
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

@@ -115,6 +115,8 @@ pub struct App {
     open: Option<String>,
     /// Selected metric inside the expanded app's sparkline chart.
     chart_metric: usize,
+    /// App row to scroll to on the next frame (after a notification click).
+    scroll_to: Option<String>,
     find: String,
     focus_find: bool,
     all_parts: bool,
@@ -147,6 +149,7 @@ impl App {
             page: Page::Main,
             open: None,
             chart_metric: CPU,
+            scroll_to: None,
             find: String::new(),
             focus_find: false,
             all_parts: false,
@@ -187,6 +190,21 @@ impl App {
         self.base = usual::usual(&self.store, t);
         self.summary = usual::today_summary(&self.store, t);
         self.report = report::report(&self.store, &self.state, self.range, self.only, t);
+    }
+
+    /// Opens the main page on one app's details, e.g. after a notification is clicked.
+    fn show_app(&mut self, key: &str) {
+        self.refresh();
+        self.page = Page::Main;
+        self.find.clear();
+        self.open = Some(key.to_string());
+        let row = self.report.unusual.iter().chain(self.report.rest.iter()).find(|r| r.key == key).cloned();
+        if let Some(r) = row {
+            self.chart_metric = self.default_chart_metric(&r);
+            self.scroll_to = Some(key.to_string());
+        } else {
+            self.scroll_to = None;
+        }
     }
 
     fn say(&mut self, r: Result<(), String>, ok: &str) {
@@ -628,6 +646,10 @@ impl App {
         }
         if open {
             self.details(ui, r, big);
+        }
+        if self.scroll_to.as_deref() == Some(r.key.as_str()) {
+            hit.scroll_to_me(Some(egui::Align::Center));
+            self.scroll_to = None;
         }
     }
 
@@ -1289,6 +1311,9 @@ impl eframe::App for App {
     }
 
     fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
+        if let Some(key) = recorder::take_open_app(&self.dir) {
+            self.show_app(&key);
+        }
         // Cross-platform focus request when a second launch tries to bring us to the front.
         let focus_file = self.dir.join(ask::FOCUS);
         if focus_file.exists() {

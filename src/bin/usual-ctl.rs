@@ -31,7 +31,7 @@ usual-ctl: one command per line, from the arguments or from standard input.
   theme [system|light|dark]
                         window colour theme
   start | stop          start or stop measuring
-  open                  open the window
+  open [app]            open the window, on one app if named
   process <pid>         open the system process manager for a process id
   updates [open]        show current version and releases link (or open it in browser)
   clear yes             delete everything it learned
@@ -556,6 +556,16 @@ fn run(line: &str) -> Result<String, String> {
             Ok(format!("opened {} for process {pid}", os::TASK_MANAGER_NAME))
         }
         "open" => {
+            if w.len() > 1 {
+                let c = load();
+                let k = pick(&c, &w[1..].join(" "))?;
+                recorder::request_open_app(&dir, &k).map_err(|e| e.to_string())?;
+                if usual::test_dir().is_none() {
+                    let exe = std::env::current_exe().map_err(|e| e.to_string())?.with_file_name(os::APP_BIN);
+                    std::process::Command::new(exe).spawn().map_err(|e| e.to_string())?;
+                }
+                return Ok(format!("opened on {}", app_name(&c.store, &k)));
+            }
             let exe = std::env::current_exe().map_err(|e| e.to_string())?.with_file_name(os::APP_BIN);
             std::process::Command::new(exe).spawn().map_err(|e| e.to_string())?;
             Ok("opened".into())
@@ -679,6 +689,8 @@ mod tests {
         assert_eq!(std::fs::read_to_string(dir.join("opened-process")).unwrap(), "4321");
         assert!(run("process").is_err());
         assert!(run("process fast").is_err());
+        assert!(run("open onedrive").unwrap().contains("OneDrive"));
+        assert_eq!(recorder::take_open_app(&dir).as_deref(), Some("onedrive.exe"));
 
         std::env::remove_var("USUAL_DATA_DIR");
         let _ = std::fs::remove_dir_all(&dir);

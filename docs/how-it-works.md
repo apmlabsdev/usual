@@ -28,7 +28,9 @@ The recorder is the only one that writes history. The window is a separate proce
 - **Gets less than usual** appears only while the processor is over 85% full and the app gets under 75% of what it usually gets while working. It says what is seen, not why.
 - **Worth a look** shows at most 3 questions. "It's fine" silences that question for that app, or for that exact file when the file is the question. When the file is replaced, it asks again.
 - **Snooze & mute** lets you silence "above usual" alerts for an app for 24 hours (or until unmuted) without deleting its history.
-- **Notifications** are off by default. When turned on in Settings (or via `usual-ctl notify on`), Usual sends at most one desktop notice per app every 4 hours.
+- **Notifications** are off by default. When turned on in Settings (or via `usual-ctl notify on`), Usual sends at most one desktop notice per app every 4 hours. On Windows, clicking a notice opens the window on that app.
+- **Opening a process** uses the system's own task manager (Task Manager, Activity Monitor, or System Monitor) and copies the process id to the clipboard. The managers have no way to open with a row selected; on Windows Task Manager also runs with higher rights than Usual, so the id is what links the two windows.
+- **Each app's details** show its minute-by-minute chart, its processes, and the last 14 days' usual level as one bar per day.
 
 ## Platform notes
 

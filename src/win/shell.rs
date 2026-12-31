@@ -47,8 +47,8 @@ pub fn open_process(pid: u32) {
     open_task_manager();
 }
 
-pub fn notify(title: &str, body: &str) {
-    crate::tray::notify_balloon(title, body);
+pub fn notify(title: &str, body: &str, key: &str) {
+    crate::tray::notify_balloon(title, body, key);
 }
 
 const RUN: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";

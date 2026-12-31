@@ -502,7 +502,7 @@ pub mod shell {
         open_task_manager();
     }
 
-    pub fn notify(title: &str, body: &str) {
+    pub fn notify(title: &str, body: &str, _key: &str) {
         let _ = Command::new("notify-send").args(["--app-name=Usual", title, body]).spawn();
     }
 
