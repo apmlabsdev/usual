@@ -11,6 +11,7 @@ pub mod icon;
 pub mod os;
 pub mod recorder;
 pub mod report;
+pub mod startup;
 pub mod tray;
 pub mod usual;
 #[cfg(windows)]

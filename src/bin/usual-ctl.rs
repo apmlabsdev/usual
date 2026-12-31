@@ -24,6 +24,7 @@ usual-ctl: one command per line, from the arguments or from standard input.
                         sparkline and stats for one app (or \"pc\" for whole computer);
                         \"days\" gives the last 14 daily usual levels
   summary [--json]      today compared with earlier days
+  autostart [--json]    what starts with the computer (read-only)
   export [now|hour|day] [--json]
                         privacy-safe plain report (no file paths)
   describe <name>       a template for the public list of apps
@@ -455,6 +456,26 @@ fn run(line: &str) -> Result<String, String> {
                 report::amount(what, peak),
             ))
         }
+        "autostart" => {
+            let list = os::startup::list();
+            if as_json {
+                return Ok(serde_json::to_string_pretty(&list).map_err(|e| e.to_string())?);
+            }
+            if list.is_empty() {
+                return Ok("no startup entries found".into());
+            }
+            Ok(list
+                .iter()
+                .map(|e| {
+                    if e.path.is_empty() {
+                        format!("{} [{}]", e.name, e.scope)
+                    } else {
+                        format!("{} [{}]: {}", e.name, e.scope, e.path)
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join("\n"))
+        }
         "summary" => {
             let c = load();
             let s = baseline::today_summary(&c.store, t);
@@ -735,6 +756,16 @@ mod tests {
         assert!(run("process fast").is_err());
         assert!(run("open onedrive").unwrap().contains("OneDrive"));
         assert_eq!(recorder::take_open_app(&dir).as_deref(), Some("onedrive.exe"));
+        std::fs::write(
+            dir.join("startup.txt"),
+            "Spotify\tC:\\Spotify\\Spotify.exe\tyou\nDiscord\t\tall users\n",
+        )
+        .unwrap();
+        let auto = run("autostart").unwrap();
+        assert!(auto.contains("Spotify [you]: C:\\Spotify\\Spotify.exe"), "{auto}");
+        assert!(auto.contains("Discord [all users]"), "{auto}");
+        let auto_json = run("autostart --json").unwrap();
+        assert!(auto_json.contains("\"name\": \"Spotify\"") && auto_json.contains("\"scope\": \"you\""), "{auto_json}");
 
         std::env::remove_var("USUAL_DATA_DIR");
         let _ = std::fs::remove_dir_all(&dir);

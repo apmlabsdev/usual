@@ -457,6 +457,23 @@ pub mod sign {
     }
 }
 
+pub mod startup {
+    use crate::os::StartupEntry;
+
+    pub fn list() -> Vec<StartupEntry> {
+        if let Some(dir) = crate::test_dir() {
+            return crate::os::test_startup(&dir);
+        }
+        let mut out = Vec::new();
+        if let Some(home) = crate::os::unix::home_dir() {
+            out.extend(crate::startup::desktop_entries(&home.join(".config/autostart"), "you"));
+        }
+        out.extend(crate::startup::desktop_entries(std::path::Path::new("/etc/xdg/autostart"), "all users"));
+        out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        out
+    }
+}
+
 pub mod shell {
     use std::fs;
     use std::path::{Path, PathBuf};
@@ -500,6 +517,14 @@ pub mod shell {
             return;
         }
         open_task_manager();
+    }
+
+    pub fn open_startup_settings() {
+        for app in ["gnome-session-properties", "systemsettings", "xfce4-session-settings"] {
+            if Command::new(app).spawn().is_ok() {
+                return;
+            }
+        }
     }
 
     pub fn notify(title: &str, body: &str, _key: &str) {

@@ -406,6 +406,23 @@ pub mod sign {
     }
 }
 
+pub mod startup {
+    use crate::os::StartupEntry;
+
+    pub fn list() -> Vec<StartupEntry> {
+        if let Some(dir) = crate::test_dir() {
+            return crate::os::test_startup(&dir);
+        }
+        let mut out = Vec::new();
+        if let Some(home) = crate::os::unix::home_dir() {
+            out.extend(crate::startup::plist_entries(&home.join("Library/LaunchAgents"), "you"));
+        }
+        out.extend(crate::startup::plist_entries(std::path::Path::new("/Library/LaunchAgents"), "all users"));
+        out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        out
+    }
+}
+
 pub mod shell {
     use std::fs;
     use std::path::PathBuf;
@@ -435,6 +452,12 @@ pub mod shell {
             return;
         }
         open_task_manager();
+    }
+
+    pub fn open_startup_settings() {
+        let _ = Command::new("open")
+            .arg("x-apple.systempreferences:com.apple.LoginItems-Settings.extension")
+            .spawn();
     }
 
     pub fn notify(title: &str, body: &str, _key: &str) {

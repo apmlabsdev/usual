@@ -6,6 +6,7 @@ pub mod procs;
 pub mod services;
 pub mod shell;
 pub mod sign;
+pub mod startup;
 pub mod system;
 
 pub fn wide(s: &str) -> Vec<u16> {

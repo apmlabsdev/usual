@@ -12,11 +12,39 @@ mod linux;
 mod macos;
 
 #[cfg(windows)]
-pub use crate::win::{front, gpu, net, procs, services, shell, sign, system};
+pub use crate::win::{front, gpu, net, procs, services, shell, sign, startup, system};
 #[cfg(target_os = "linux")]
-pub use linux::{front, gpu, net, procs, services, shell, sign, system};
+pub use linux::{front, gpu, net, procs, services, shell, sign, startup, system};
 #[cfg(target_os = "macos")]
-pub use macos::{front, gpu, net, procs, services, shell, sign, system};
+pub use macos::{front, gpu, net, procs, services, shell, sign, startup, system};
+
+/// One thing that starts with the computer, read-only.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct StartupEntry {
+    pub name: String,
+    /// Executable path when known; empty for a shortcut that was not resolved.
+    pub path: String,
+    /// "you" or "all users".
+    pub scope: String,
+}
+
+/// Test folders can provide startup entries in `startup.txt`: one per line, tab-separated
+/// `name`, `path`, `scope`. Keeps tests and screenshots away from the real list.
+pub fn test_startup(dir: &std::path::Path) -> Vec<StartupEntry> {
+    let Ok(text) = std::fs::read_to_string(dir.join("startup.txt")) else { return Vec::new() };
+    text.lines()
+        .filter_map(|l| {
+            let mut p = l.splitn(3, '\t');
+            let name = p.next()?.trim().to_string();
+            if name.is_empty() {
+                return None;
+            }
+            let path = p.next().unwrap_or("").trim().to_string();
+            let scope = p.next().unwrap_or("you").trim().to_string();
+            Some(StartupEntry { name, path, scope })
+        })
+        .collect()
+}
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct RawProc {
@@ -76,6 +104,13 @@ pub const TASK_MANAGER_NAME: &str = "System Monitor";
 pub const STARTUP_LABEL: &str = "Start with Windows";
 #[cfg(not(windows))]
 pub const STARTUP_LABEL: &str = "Start at login";
+
+#[cfg(windows)]
+pub const STARTUP_SETTINGS_NAME: &str = "Startup Apps";
+#[cfg(target_os = "macos")]
+pub const STARTUP_SETTINGS_NAME: &str = "Login Items";
+#[cfg(target_os = "linux")]
+pub const STARTUP_SETTINGS_NAME: &str = "Startup Applications";
 
 #[cfg(windows)]
 pub const APP_BIN: &str = "usual.exe";
@@ -147,6 +182,19 @@ mod tests {
         for ip in ["1.1.1.1", "172.64.0.1", "100.20.0.1", "2606:4700::1111", "::ffff:8.8.8.8"] {
             assert!(is_public(ip.parse().unwrap()), "{ip}");
         }
+    }
+
+    #[test]
+    fn reads_startup_entries_from_a_test_folder() {
+        let dir = std::env::temp_dir().join(format!("usual-startup-fixture-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("startup.txt"), "Spotify\tC:\\Spotify.exe\tyou\nDiscord\t\tall users\n").unwrap();
+        let v = test_startup(&dir);
+        assert_eq!(v.len(), 2);
+        assert_eq!(v[0], StartupEntry { name: "Spotify".into(), path: "C:\\Spotify.exe".into(), scope: "you".into() });
+        assert_eq!(v[1], StartupEntry { name: "Discord".into(), path: "".into(), scope: "all users".into() });
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

@@ -47,6 +47,10 @@ pub fn open_process(pid: u32) {
     open_task_manager();
 }
 
+pub fn open_startup_settings() {
+    execute("ms-settings:startupapps", "");
+}
+
 pub fn notify(title: &str, body: &str, key: &str) {
     crate::tray::notify_balloon(title, body, key);
 }
